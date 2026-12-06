@@ -353,13 +353,13 @@ struct SelectionHandle {
 
     var isCorner: Bool { x != 0 && y != 0 }
 
-    func center(in rect: CGRect) -> CGPoint {
-        CGPoint(x: rect.midX + x * rect.width / 2, y: rect.midY + y * rect.height / 2)
-    }
-
     func hitArea(in rect: CGRect) -> CGRect {
-        let point = center(in: rect)
-        return CGRect(x: point.x - 8, y: point.y - 8, width: 16, height: 16)
+        let edgeX = rect.midX + x * rect.width / 2
+        let edgeY = rect.midY + y * rect.height / 2
+        let halfWidth = x == 0 ? rect.width / 2 : min(6, rect.width / 3)
+        let halfHeight = y == 0 ? rect.height / 2 : min(6, rect.height / 3)
+        return CGRect(x: edgeX - halfWidth, y: edgeY - halfHeight,
+                      width: 2 * halfWidth, height: 2 * halfHeight)
     }
 
     func resize(_ rect: CGRect, by offset: CGPoint, inside bounds: CGRect) -> CGRect {
@@ -397,6 +397,7 @@ final class DimensionsReadout: NSVisualEffectView {
     }
     private var selectionDrag: SelectionDrag?
     private var startingSelection = CGRect.zero
+    private static let selectionBlue = NSColor(srgbRed: 0.02, green: 0.37, blue: 1, alpha: 1)
     private static let guide = NSColor(srgbRed: 0.72, green: 0.77, blue: 1.0, alpha: 1)
     private static let ink = NSColor(srgbRed: 0.09, green: 0.10, blue: 0.13, alpha: 1)
     private static let toolbarText = NSColor(srgbRed: 0.89, green: 0.90, blue: 0.93, alpha: 1)
@@ -562,40 +563,12 @@ final class DimensionsReadout: NSVisualEffectView {
             }
             draft?.draw(mosaic: capture.mosaic, screenBounds: bounds)
             NSGraphicsContext.restoreGraphicsState()
-            let border = NSBezierPath(rect: selection)
-            NSColor.black.withAlphaComponent(0.45).setStroke()
-            border.lineWidth = 2.5
-            border.stroke()
-            Self.guide.setStroke()
-            border.lineWidth = 1
-            border.stroke()
-            if anchor == nil || selectionDrag != nil { drawHandles() }
-        }
-    }
-
-    private func drawHandles() {
-        for handle in SelectionHandle.all {
-            let point = handle.center(in: selection)
-            let grip = NSBezierPath()
-            if handle.isCorner, selection.width >= 20, selection.height >= 20 {
-                grip.move(to: CGPoint(x: point.x - handle.x * 9, y: point.y))
-                grip.line(to: point)
-                grip.line(to: CGPoint(x: point.x, y: point.y - handle.y * 9))
-            } else if handle.x == 0, selection.width >= 30 {
-                grip.move(to: CGPoint(x: point.x - 5, y: point.y))
-                grip.line(to: CGPoint(x: point.x + 5, y: point.y))
-            } else if handle.y == 0, selection.height >= 30 {
-                grip.move(to: CGPoint(x: point.x, y: point.y - 5))
-                grip.line(to: CGPoint(x: point.x, y: point.y + 5))
+            if hasSelection {
+                let border = NSBezierPath(rect: selection.insetBy(dx: 1, dy: 1))
+                Self.selectionBlue.setStroke()
+                border.lineWidth = 2
+                border.stroke()
             }
-            grip.lineCapStyle = .round
-            grip.lineJoinStyle = .round
-            Self.ink.withAlphaComponent(0.85).setStroke()
-            grip.lineWidth = 5
-            grip.stroke()
-            Self.guide.setStroke()
-            grip.lineWidth = 2.5
-            grip.stroke()
         }
     }
 
