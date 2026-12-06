@@ -8,6 +8,50 @@ final class CaptureWindow: NSWindow {
     override var canBecomeKey: Bool { true }
 }
 
+struct CaptureShortcut: Codable, Equatable {
+    let key: UInt32
+    let modifiers: UInt32
+    let label: String
+
+    static let defaultValue = CaptureShortcut(key: UInt32(kVK_F1), modifiers: 0, label: "Fn + F1")
+    static let preferencesKey = "captureShortcut"
+    private static let functionKeys: [Int] = [
+        kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6, kVK_F7, kVK_F8, kVK_F9, kVK_F10,
+        kVK_F11, kVK_F12, kVK_F13, kVK_F14, kVK_F15, kVK_F16, kVK_F17, kVK_F18, kVK_F19, kVK_F20
+    ]
+    private static let namedKeys: [Int: String] = [
+        kVK_Space: "空格", kVK_Tab: "Tab", kVK_Return: "回车", kVK_Delete: "删除",
+        kVK_LeftArrow: "←", kVK_RightArrow: "→", kVK_UpArrow: "↑", kVK_DownArrow: "↓"
+    ]
+
+    static func recording(_ event: NSEvent) -> CaptureShortcut? {
+        let key = Int(event.keyCode)
+        let modifierKeys: [(NSEvent.ModifierFlags, Int, String)] = [
+            (.control, controlKey, "⌃"), (.option, optionKey, "⌥"),
+            (.shift, shiftKey, "⇧"), (.command, cmdKey, "⌘")
+        ]
+        var modifiers = 0
+        var symbols = ""
+        for (flag, carbon, symbol) in modifierKeys where event.modifierFlags.contains(flag) {
+            modifiers |= carbon
+            symbols += symbol
+        }
+        if let index = functionKeys.firstIndex(of: key) {
+            if key == kVK_F1, modifiers == 0 { return defaultValue }
+            return CaptureShortcut(key: UInt32(key), modifiers: UInt32(modifiers), label: symbols + "F" + String(index + 1))
+        }
+        guard modifiers & (controlKey | optionKey | cmdKey) != 0 else { return nil }
+        let characters = event.charactersIgnoringModifiers ?? ""
+        let printable = characters.unicodeScalars.allSatisfy { $0.value >= 32 && $0.value != 127 && !(0xF700...0xF8FF).contains($0.value) }
+        guard let name = namedKeys[key] ?? (printable && !characters.isEmpty ? characters.uppercased() : nil) else { return nil }
+        return CaptureShortcut(key: UInt32(key), modifiers: UInt32(modifiers), label: symbols + name)
+    }
+
+    func matches(_ other: CaptureShortcut) -> Bool {
+        key == other.key && modifiers == other.modifiers
+    }
+}
+
 @MainActor final class App: NSObject, NSApplicationDelegate {
     private var status: NSStatusItem!
     private var hotKey: EventHotKeyRef?
@@ -15,44 +59,109 @@ final class CaptureWindow: NSWindow {
     private var overlay: CaptureWindow?
     private var capturing = false
     private var previousApp: NSRunningApplication?
-    private var shortcut = ""
+    private var shortcut = CaptureShortcut.defaultValue
+    private var nextHotKeyID: UInt32 = 1
+    private var editingShortcut = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         var event = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        let installed = InstallEventHandler(GetApplicationEventTarget(), { _, _, pointer in
+        InstallEventHandler(GetApplicationEventTarget(), { _, _, pointer in
             guard let pointer else { return OSStatus(eventNotHandledErr) }
             let app = Unmanaged<App>.fromOpaque(pointer).takeUnretainedValue()
             DispatchQueue.main.async { app.capture() }
             return noErr
         }, 1, &event, Unmanaged.passUnretained(self).toOpaque(), &hotKeyHandler)
-        if installed == noErr {
-            let identifier = EventHotKeyID(signature: 0x4A495455, id: 1)
-            if RegisterEventHotKey(UInt32(kVK_F1), UInt32(shiftKey), identifier,
-                                   GetApplicationEventTarget(), 0, &hotKey) == noErr {
-                shortcut = "⇧F1"
-            }
+        if let data = UserDefaults.standard.data(forKey: CaptureShortcut.preferencesKey),
+           let saved = try? JSONDecoder().decode(CaptureShortcut.self, from: data) {
+            shortcut = saved
         }
+        _ = register(shortcut)
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         status.button?.image = NSImage(systemSymbolName: "viewfinder", accessibilityDescription: "即截")
-        status.button?.toolTip = shortcut.isEmpty ? "即截" : "即截 · \(shortcut)"
+        updateMenu()
+    }
+
+    private func register(_ candidate: CaptureShortcut) -> Bool {
+        guard hotKeyHandler != nil else { return false }
+        if hotKey != nil, shortcut.matches(candidate) { return true }
+        let identifier = EventHotKeyID(signature: 0x4A495455, id: nextHotKeyID)
+        nextHotKeyID &+= 1
+        var replacement: EventHotKeyRef?
+        let status = RegisterEventHotKey(candidate.key, candidate.modifiers, identifier,
+                                        GetApplicationEventTarget(), UInt32(kEventHotKeyExclusive), &replacement)
+        guard status == noErr, let replacement else { return false }
+        if let hotKey { UnregisterEventHotKey(hotKey) }
+        hotKey = replacement
+        return true
+    }
+
+    private func updateMenu() {
+        let registered = hotKey != nil
+        status.button?.toolTip = registered ? "即截 · \(shortcut.label)" : "即截"
         let menu = NSMenu()
-        let start = menu.addItem(withTitle: shortcut.isEmpty ? "区域截图" : "区域截图  \(shortcut)",
+        let start = menu.addItem(withTitle: registered ? "区域截图  \(shortcut.label)" : "区域截图",
                                  action: #selector(startCapture), keyEquivalent: "")
         start.target = self
-        if shortcut.isEmpty {
-            let unavailable = NSMenuItem(title: "⇧F1 无法注册", action: nil, keyEquivalent: "")
-            unavailable.isEnabled = false
-            menu.addItem(unavailable)
+        if !registered {
+            menu.addItem(withTitle: "\(shortcut.label) 无法注册", action: nil, keyEquivalent: "")
         }
+        menu.addItem(withTitle: "快捷键设置…", action: #selector(changeShortcut), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "退出即截", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         status.menu = menu
     }
 
+    @objc private func changeShortcut() {
+        guard !editingShortcut, !capturing, overlay == nil else { return }
+        editingShortcut = true
+        defer { editingShortcut = false }
+        let alert = NSAlert()
+        alert.messageText = "截图快捷键"
+        alert.informativeText = "当前：\(shortcut.label)\n按下功能键，或使用 ⌘、⌥、⌃ 搭配其他键。"
+        let value = NSTextField(labelWithString: "请按下新的快捷键…")
+        value.frame = CGRect(x: 0, y: 0, width: 320, height: 30)
+        value.font = .systemFont(ofSize: 15, weight: .medium)
+        value.alignment = .center
+        value.lineBreakMode = .byTruncatingTail
+        alert.accessoryView = value
+        let save = alert.addButton(withTitle: "保存")
+        save.isEnabled = false
+        let cancel = alert.addButton(withTitle: "取消")
+        cancel.keyEquivalent = "\u{1b}"
+        alert.addButton(withTitle: "恢复默认")
+        var pending: CaptureShortcut?
+        let monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.window == alert.window else { return event }
+            let modifierKeys: NSEvent.ModifierFlags = [.command, .option, .control, .shift]
+            if event.modifierFlags.intersection(modifierKeys).isEmpty,
+               [kVK_Escape, kVK_Return, kVK_Tab].contains(Int(event.keyCode)) { return event }
+            pending = CaptureShortcut.recording(event)
+            value.stringValue = pending?.label ?? "请使用功能键或带 ⌘、⌥、⌃ 的组合"
+            save.isEnabled = pending != nil
+            return nil
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        let result = alert.runModal()
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        let candidate = result == .alertThirdButtonReturn ? CaptureShortcut.defaultValue :
+            (result == .alertFirstButtonReturn ? pending : nil)
+        guard let candidate else { return }
+        guard register(candidate) else {
+            let message = hotKey != nil ? "已保留原来的快捷键，请试试其他组合。" : "请选择其他组合。"
+            showMessage("\(candidate.label) 无法注册", message)
+            return
+        }
+        shortcut = candidate
+        if let data = try? JSONEncoder().encode(candidate) {
+            UserDefaults.standard.set(data, forKey: CaptureShortcut.preferencesKey)
+        }
+        updateMenu()
+    }
+
     @objc private func startCapture() { capture() }
 
     func capture() {
-        guard !capturing, overlay == nil,
+        guard !capturing, !editingShortcut, overlay == nil,
               let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main,
               let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return }
         guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
@@ -219,6 +328,38 @@ struct CaptureImage {
     }
 }
 
+struct SelectionHandle {
+    let x: CGFloat
+    let y: CGFloat
+
+    static let all = [
+        SelectionHandle(x: -1, y: -1), SelectionHandle(x: 1, y: -1),
+        SelectionHandle(x: -1, y: 1), SelectionHandle(x: 1, y: 1),
+        SelectionHandle(x: 0, y: -1), SelectionHandle(x: 0, y: 1),
+        SelectionHandle(x: -1, y: 0), SelectionHandle(x: 1, y: 0)
+    ]
+
+    var isCorner: Bool { x != 0 && y != 0 }
+
+    func center(in rect: CGRect) -> CGPoint {
+        CGPoint(x: rect.midX + x * rect.width / 2, y: rect.midY + y * rect.height / 2)
+    }
+
+    func hitArea(in rect: CGRect) -> CGRect {
+        let point = center(in: rect)
+        return CGRect(x: point.x - 8, y: point.y - 8, width: 16, height: 16)
+    }
+
+    func resize(_ rect: CGRect, by offset: CGPoint, inside bounds: CGRect) -> CGRect {
+        let minimum = CGFloat(4)
+        let left = x < 0 ? max(bounds.minX, min(rect.maxX - minimum, rect.minX + offset.x)) : rect.minX
+        let right = x > 0 ? min(bounds.maxX, max(rect.minX + minimum, rect.maxX + offset.x)) : rect.maxX
+        let top = y < 0 ? max(bounds.minY, min(rect.maxY - minimum, rect.minY + offset.y)) : rect.minY
+        let bottom = y > 0 ? min(bounds.maxY, max(rect.minY + minimum, rect.maxY + offset.y)) : rect.maxY
+        return CGRect(x: left, y: top, width: right - left, height: bottom - top)
+    }
+}
+
 @MainActor final class Editor: NSView {
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
@@ -234,6 +375,14 @@ struct CaptureImage {
     private var toolButtons: [NSButton] = []
     private var selection = CGRect.zero
     private var anchor: CGPoint?
+    private enum SelectionDrag {
+        case move
+        case resize(SelectionHandle)
+    }
+    private var selectionDrag: SelectionDrag?
+    private var startingSelection = CGRect.zero
+    private static let guide = NSColor(srgbRed: 0.04, green: 0.73, blue: 0.67, alpha: 1)
+    private static let actionColor = NSColor(srgbRed: 0.00, green: 0.37, blue: 0.34, alpha: 1)
     private var tool: Tool?
     private var color = NSColor.systemRed
     private var marks: [Mark] = []
@@ -253,40 +402,38 @@ struct CaptureImage {
         bar.wantsLayer = true
         bar.shadow = NSShadow()
         bar.layer?.shadowColor = NSColor.black.cgColor
-        bar.layer?.shadowOpacity = 0.3
-        bar.layer?.shadowRadius = 15
+        bar.layer?.shadowOpacity = 0.23
+        bar.layer?.shadowRadius = 18
         bar.layer?.shadowOffset = CGSize(width: 0, height: -5)
-        configureMaterial(material, radius: 15)
+        configureMaterial(material, radius: 17)
         material.autoresizingMask = [.width, .height]
         bar.addSubview(material)
-        controls.spacing = 4
+        controls.spacing = 5
         controls.alignment = .centerY
-        controls.edgeInsets = NSEdgeInsets(top: 7, left: 8, bottom: 7, right: 8)
+        controls.edgeInsets = NSEdgeInsets(top: 8, left: 9, bottom: 8, right: 9)
         controls.autoresizingMask = [.width, .height]
         material.addSubview(controls)
+        addButton("颜色", icon: "circle.inset.filled", action: #selector(pickColor(_:))).contentTintColor = color
+        addDivider()
         for tool in Tool.allCases {
             let button = addButton(tool.label, icon: tool.icon, action: #selector(pickTool(_:)))
             button.tag = tool.rawValue
             toolButtons.append(button)
         }
-        addButton("颜色", icon: "circle.fill", action: #selector(pickColor(_:))).contentTintColor = color
         addDivider()
         undoButton = addButton("撤销 ⌘Z", icon: "arrow.uturn.backward", action: #selector(undoMark))
         addButton("重选", icon: "viewfinder", action: #selector(reset))
         addButton("识别文字", icon: "text.viewfinder", action: #selector(recognize))
         addDivider()
-        addButton("保存 ⌘S", icon: "square.and.arrow.down", action: #selector(save))
+        addButton("保存 ⌘S", icon: "arrow.down.to.line", action: #selector(save))
         addButton("取消 Esc", icon: "xmark", action: #selector(cancel))
-        let complete = NSButton(title: "复制", target: self, action: #selector(copyImage))
-        complete.bezelStyle = .rounded
-        complete.bezelColor = .controlAccentColor
-        complete.font = .systemFont(ofSize: 13, weight: .semibold)
-        complete.toolTip = "复制到剪贴板 · Return / ⌘C"
-        complete.widthAnchor.constraint(greaterThanOrEqualToConstant: 58).isActive = true
-        controls.addArrangedSubview(complete)
+        let complete = addButton("复制到剪贴板 · Return / ⌘C", icon: "document.on.document",
+                                 action: #selector(copyImage), caption: "复制", prominent: true)
+        complete.setAccessibilityLabel("复制到剪贴板")
         addSubview(bar)
 
-        configureMaterial(dimensions, radius: 7)
+        configureMaterial(dimensions, radius: 8)
+        dimensions.appearance = NSAppearance(named: .darkAqua)
         measure.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
         measure.textColor = .labelColor
         measure.alignment = .center
@@ -314,20 +461,28 @@ struct CaptureImage {
         controls.addArrangedSubview(divider)
     }
 
-    @discardableResult private func addButton(_ title: String, icon: String, action: Selector) -> NSButton {
+    @discardableResult private func addButton(_ title: String, icon: String, action: Selector,
+                                               caption: String? = nil, prominent: Bool = false) -> NSButton {
         let button = NSButton()
         let symbol = NSImage(systemSymbolName: icon, accessibilityDescription: title)
-        button.image = symbol?.withSymbolConfiguration(.init(pointSize: 14, weight: .medium))
-        button.imagePosition = .imageOnly
+        button.image = symbol?.withSymbolConfiguration(.init(pointSize: 16, weight: .medium))
+        button.imagePosition = caption == nil ? .imageOnly : .imageLeading
+        if let caption {
+            button.attributedTitle = NSAttributedString(string: caption, attributes: [
+                .font: NSFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: NSColor.white
+            ])
+        }
+        button.contentTintColor = prominent ? .white : .labelColor
         button.isBordered = false
         button.wantsLayer = true
-        button.layer?.cornerRadius = 7
+        button.layer?.cornerRadius = 9
+        if prominent { button.layer?.backgroundColor = Self.actionColor.cgColor }
         button.target = self
         button.action = action
         button.toolTip = title
         button.setAccessibilityLabel(title)
-        button.widthAnchor.constraint(equalToConstant: 29).isActive = true
-        button.heightAnchor.constraint(equalToConstant: 29).isActive = true
+        button.widthAnchor.constraint(equalToConstant: caption == nil ? 33 : 77).isActive = true
+        button.heightAnchor.constraint(equalToConstant: 34).isActive = true
         controls.addArrangedSubview(button)
         return button
     }
@@ -337,22 +492,26 @@ struct CaptureImage {
         dimensions.isHidden = !hasSelection
         undoButton?.isEnabled = !marks.isEmpty
         bar.isHidden = !hasSelection || anchor != nil
+        window?.invalidateCursorRects(for: self)
         if hasSelection {
-            let w = Int((selection.width * CGFloat(capture.source.width) / bounds.width).rounded())
-            let h = Int((selection.height * CGFloat(capture.source.height) / bounds.height).rounded())
-            measure.stringValue = "\(w) × \(h)"
-            let width = ceil(measure.fittingSize.width) + 17
-            let y = selection.minY >= 27 ? selection.minY - 26 : selection.minY + 7
+            let sx = CGFloat(capture.source.width) / bounds.width
+            let sy = CGFloat(capture.source.height) / bounds.height
+            let widthInPixels = Int(ceil(selection.maxX * sx) - floor(selection.minX * sx))
+            let heightInPixels = Int(ceil(selection.maxY * sy) - floor(selection.minY * sy))
+            measure.stringValue = "\(widthInPixels) × \(heightInPixels)"
+            let width = ceil(measure.fittingSize.width) + 18
+            let y = selection.minY >= 36 ? selection.minY - 31 : selection.minY + 12
             dimensions.frame = CGRect(x: max(6, min(selection.minX, bounds.width - width - 6)),
-                                      y: y, width: width, height: 21)
-            measure.frame = CGRect(x: 0, y: 3, width: width, height: 15)
+                                      y: y, width: width, height: 23)
+            measure.frame = CGRect(x: 0, y: 4, width: width, height: 15)
         }
         if !bar.isHidden {
             let size = controls.fittingSize
             let x = max(8, min(selection.maxX - size.width, bounds.width - size.width - 8))
-            let below = selection.maxY + 8
-            let above = selection.minY - size.height - 8
-            let y = below + size.height <= bounds.height - 8 ? below : max(8, above)
+            let below = selection.maxY + 12
+            let above = selection.minY - size.height - 12
+            let bottomLimit = bounds.height - size.height - 12
+            let y = below <= bottomLimit ? below : (above >= 12 ? above : max(12, bottomLimit))
             bar.frame = CGRect(origin: CGPoint(x: x, y: y), size: size)
             material.frame = bar.bounds
             controls.frame = material.bounds
@@ -362,6 +521,13 @@ struct CaptureImage {
 
     override func resetCursorRects() {
         addCursorRect(bounds, cursor: .crosshair)
+        if !selection.isEmpty, anchor == nil {
+            if tool == nil { addCursorRect(selection, cursor: .openHand) }
+            for handle in SelectionHandle.all.reversed() {
+                let cursor: NSCursor = handle.isCorner ? .crosshair : (handle.x == 0 ? .resizeUpDown : .resizeLeftRight)
+                addCursorRect(handle.hitArea(in: selection).intersection(bounds), cursor: cursor)
+            }
+        }
         if !bar.isHidden { addCursorRect(bar.frame, cursor: .arrow) }
     }
 
@@ -370,7 +536,7 @@ struct CaptureImage {
         let shade = NSBezierPath(rect: bounds)
         shade.appendRect(selection)
         shade.windingRule = .evenOdd
-        NSColor.black.withAlphaComponent(0.37).setFill()
+        NSColor.black.withAlphaComponent(0.33).setFill()
         shade.fill()
         if !selection.isEmpty {
             NSGraphicsContext.saveGraphicsState()
@@ -379,12 +545,28 @@ struct CaptureImage {
             draft?.draw(mosaic: capture.mosaic, screenBounds: bounds)
             NSGraphicsContext.restoreGraphicsState()
             let border = NSBezierPath(rect: selection)
-            NSColor.black.withAlphaComponent(0.30).setStroke()
-            border.lineWidth = 3
+            NSColor.black.withAlphaComponent(0.45).setStroke()
+            border.lineWidth = 3.5
             border.stroke()
-            NSColor.white.withAlphaComponent(0.94).setStroke()
-            border.lineWidth = 1
+            Self.guide.setStroke()
+            border.lineWidth = 1.75
             border.stroke()
+            if anchor == nil || selectionDrag != nil { drawHandles() }
+        }
+    }
+
+    private func drawHandles() {
+        for handle in SelectionHandle.all {
+            let point = handle.center(in: selection)
+            let width: CGFloat = handle.isCorner ? 9 : (handle.x == 0 ? 16 : 5)
+            let height: CGFloat = handle.isCorner ? 9 : (handle.x == 0 ? 5 : 16)
+            let box = CGRect(x: point.x - width / 2, y: point.y - height / 2, width: width, height: height)
+            let outline = NSBezierPath(roundedRect: box, xRadius: 2, yRadius: 2)
+            NSColor.white.setFill()
+            outline.fill()
+            Self.actionColor.setStroke()
+            outline.lineWidth = 1.2
+            outline.stroke()
         }
     }
 
@@ -398,12 +580,21 @@ struct CaptureImage {
         guard !busy else { return }
         window?.makeFirstResponder(self)
         let point = location(event, within: bounds)
-        if selection.contains(point), event.clickCount == 2, tool == nil {
+        if !selection.isEmpty, let handle = SelectionHandle.all.first(where: { $0.hitArea(in: selection).contains(point) }) {
+            startingSelection = selection
+            selectionDrag = .resize(handle)
+            anchor = point
+        } else if selection.contains(point), event.clickCount == 2, tool == nil {
             copyImage()
         } else if let tool, selection.contains(point) {
             if tool == .text { enterText(at: point) }
             else { draft = Mark(tool: tool, color: color, points: [point, point]) }
-        } else if selection.isEmpty || !selection.contains(point) {
+        } else if selection.contains(point) {
+            startingSelection = selection
+            selectionDrag = .move
+            anchor = point
+            NSCursor.closedHand.set()
+        } else {
             reset()
             anchor = point
         }
@@ -412,8 +603,22 @@ struct CaptureImage {
     override func mouseDragged(with event: NSEvent) {
         if let anchor {
             let point = location(event, within: bounds)
-            selection = CGRect(x: min(anchor.x, point.x), y: min(anchor.y, point.y),
-                               width: abs(anchor.x - point.x), height: abs(anchor.y - point.y))
+            let delta = CGPoint(x: point.x - anchor.x, y: point.y - anchor.y)
+            switch selectionDrag {
+            case .resize(let handle):
+                selection = handle.resize(startingSelection, by: delta, inside: bounds)
+            case .move:
+                let x = max(bounds.minX, min(bounds.maxX - startingSelection.width, startingSelection.minX + delta.x))
+                let y = max(bounds.minY, min(bounds.maxY - startingSelection.height, startingSelection.minY + delta.y))
+                let shift = CGPoint(x: x - selection.minX, y: y - selection.minY)
+                selection.origin = CGPoint(x: x, y: y)
+                for index in marks.indices {
+                    marks[index].points = marks[index].points.map { CGPoint(x: $0.x + shift.x, y: $0.y + shift.y) }
+                }
+            case nil:
+                selection = CGRect(x: min(anchor.x, point.x), y: min(anchor.y, point.y),
+                                   width: abs(delta.x), height: abs(delta.y))
+            }
             placeControls()
         } else if let current = draft {
             let point = location(event, within: selection)
@@ -427,6 +632,7 @@ struct CaptureImage {
         if anchor != nil || draft != nil { mouseDragged(with: event) }
         if selection.width < 4 || selection.height < 4 { selection = .zero }
         anchor = nil
+        selectionDrag = nil
         if let draft, let first = draft.points.first,
            draft.points.contains(where: { hypot($0.x - first.x, $0.y - first.y) > 1 }) {
             marks.append(draft)
@@ -461,13 +667,14 @@ struct CaptureImage {
         let selected = Tool(rawValue: sender.tag)
         tool = tool == selected ? nil : selected
         updateTools()
+        window?.invalidateCursorRects(for: self)
     }
 
     private func updateTools() {
         for button in toolButtons {
             let selected = button.tag == tool?.rawValue
-            button.contentTintColor = selected ? .controlAccentColor : .labelColor
-            button.layer?.backgroundColor = selected ? NSColor.controlAccentColor.withAlphaComponent(0.18).cgColor : nil
+            button.contentTintColor = selected ? Self.actionColor : .labelColor
+            button.layer?.backgroundColor = selected ? Self.guide.withAlphaComponent(0.22).cgColor : nil
             button.setAccessibilityValue(selected ? 1 : 0)
         }
     }
@@ -520,6 +727,8 @@ struct CaptureImage {
     @objc private func reset() {
         guard !busy else { return }
         selection = .zero
+        anchor = nil
+        selectionDrag = nil
         marks.removeAll()
         draft = nil
         tool = nil

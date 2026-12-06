@@ -1,7 +1,24 @@
 import AppKit
+import Carbon
 import Vision
 
 @MainActor func runSelfTest() {
+    func keyEvent(_ key: Int, _ flags: NSEvent.ModifierFlags, _ characters: String) -> NSEvent {
+        NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
+                         windowNumber: 0, context: nil, characters: characters,
+                         charactersIgnoringModifiers: characters, isARepeat: false, keyCode: UInt16(key))!
+    }
+    let function = CaptureShortcut.recording(keyEvent(kVK_F1, .function, "\u{F704}"))
+    precondition(function == .defaultValue)
+    let shifted = CaptureShortcut.recording(keyEvent(kVK_F1, [.shift, .function], "\u{F704}"))
+    precondition(shifted?.label == "⇧F1" && shifted?.modifiers == UInt32(shiftKey))
+    let custom = CaptureShortcut.recording(keyEvent(kVK_ANSI_A, [.option, .command], "a"))!
+    precondition(custom.label == "⌥⌘A" && custom.modifiers == UInt32(optionKey | cmdKey))
+    precondition(CaptureShortcut.recording(keyEvent(kVK_ANSI_A, [], "a")) == nil)
+    let bytes = try! JSONEncoder().encode(custom)
+    precondition((try! JSONDecoder().decode(CaptureShortcut.self, from: bytes)) == custom)
+    print("PASS: default shortcut, custom combinations and settings serialization")
+
     let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
     let context = CGContext(data: nil, width: 400, height: 240, bitsPerComponent: 8,
                             bytesPerRow: 0, space: colorSpace,
