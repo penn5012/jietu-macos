@@ -564,7 +564,9 @@ final class DimensionsReadout: NSVisualEffectView {
             draft?.draw(mosaic: capture.mosaic, screenBounds: bounds)
             NSGraphicsContext.restoreGraphicsState()
             if hasSelection {
-                let border = NSBezierPath(rect: selection.insetBy(dx: 1, dy: 1))
+                let outline = selection.insetBy(dx: 1, dy: 1)
+                let radius = min(4, outline.width / 2, outline.height / 2)
+                let border = NSBezierPath(roundedRect: outline, xRadius: radius, yRadius: radius)
                 Self.selectionBlue.setStroke()
                 border.lineWidth = 2
                 border.stroke()
