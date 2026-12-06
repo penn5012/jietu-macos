@@ -320,17 +320,32 @@ struct CaptureImage {
         return pixels.intersection(CGRect(x: 0, y: 0, width: source.width, height: source.height))
     }
 
-    func render(selection: CGRect, marks: [Mark]) -> CGImage? {
+    static func cornerRadius(for selection: CGRect) -> CGFloat {
+        min(5, selection.width / 2, selection.height / 2)
+    }
+
+    func render(selection: CGRect, marks: [Mark], roundedCorners: Bool = true) -> CGImage? {
         let crop = pixelRect(for: selection)
         guard !crop.isEmpty, let base = source.cropping(to: crop) else { return nil }
-        if marks.isEmpty { return base }
+        if marks.isEmpty, !roundedCorners { return base }
+        let sx = CGFloat(source.width) / bounds.width
+        let sy = CGFloat(source.height) / bounds.height
         guard let context = CGContext(data: nil, width: base.width, height: base.height,
                                       bitsPerComponent: 8, bytesPerRow: 0,
                                       space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        context.draw(base, in: CGRect(x: 0, y: 0, width: base.width, height: base.height))
+        let imageBounds = CGRect(x: 0, y: 0, width: base.width, height: base.height)
+        if roundedCorners {
+            let radius = Self.cornerRadius(for: selection)
+            let boundary = CGPath(roundedRect: imageBounds, cornerWidth: radius * sx,
+                                  cornerHeight: radius * sy, transform: nil)
+            context.addPath(boundary)
+            context.clip()
+        }
+        context.draw(base, in: imageBounds)
+        if marks.isEmpty { return context.makeImage() }
         context.translateBy(x: -crop.minX, y: CGFloat(base.height) + crop.minY)
-        context.scaleBy(x: CGFloat(source.width) / bounds.width, y: -CGFloat(source.height) / bounds.height)
+        context.scaleBy(x: sx, y: -sy)
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
         NSBezierPath(rect: selection).addClip()
@@ -550,7 +565,7 @@ final class DimensionsReadout: NSVisualEffectView {
 
     override func draw(_ dirtyRect: NSRect) {
         capture.preview.draw(in: bounds, from: .zero, operation: .copy, fraction: 1, respectFlipped: true, hints: nil)
-        let radius = min(5, selection.width / 2, selection.height / 2)
+        let radius = CaptureImage.cornerRadius(for: selection)
         let cutout = NSBezierPath(roundedRect: selection, xRadius: radius, yRadius: radius)
         let shade = NSBezierPath(rect: bounds)
         shade.append(cutout)
@@ -785,7 +800,7 @@ final class DimensionsReadout: NSVisualEffectView {
     }
 
     @objc private func recognize() {
-        guard canExport, let image = capture.render(selection: selection, marks: marks) else { return }
+        guard canExport, let image = capture.render(selection: selection, marks: marks, roundedCorners: false) else { return }
         busy = true
         Task {
             let result = await Task.detached(priority: .userInitiated) {

@@ -56,12 +56,22 @@ import Vision
     let obscuredEdge = bitmap.colorAt(x: 260, y: 105)!.usingColorSpace(.deviceRGB)!
     precondition(obscuredEdge.redComponent < 0.98 && obscuredEdge.blueComponent > 0.9)
     let png = bitmap.representation(using: .png, properties: [:])!
-    precondition(NSBitmapImageRep(data: png)?.pixelsWide == 300)
+    let saved = NSBitmapImageRep(data: png)!
+    precondition(saved.pixelsWide == 300 && saved.pixelsHigh == 180)
+    for roundImage in [NSBitmapImageRep(cgImage: base), saved] {
+        for x in [0, roundImage.pixelsWide - 1] {
+            for y in [0, roundImage.pixelsHigh - 1] {
+                precondition(roundImage.colorAt(x: x, y: y)!.alphaComponent < 0.02)
+            }
+        }
+        precondition(roundImage.colorAt(x: 150, y: 0)!.alphaComponent > 0.98)
+        precondition(roundImage.colorAt(x: 150, y: 90)!.alphaComponent > 0.98)
+    }
     let editor = Editor(frame: image.bounds, image: image.source)
     editor.display()
     let request = VNRecognizeTextRequest()
     request.recognitionLanguages = ["zh-Hans", "en-US"]
-    print("PASS: Retina crop, annotation coordinates, PNG, editor initialization")
+    print("PASS: Retina crop, annotation coordinates, transparent rounded PNG, editor initialization")
     do {
         try VNImageRequestHandler(cgImage: output).perform([request])
         guard request.results?.contains(where: { $0.topCandidates(1).first?.string.contains("Hello") == true }) == true else {
