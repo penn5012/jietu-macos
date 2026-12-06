@@ -550,14 +550,16 @@ final class DimensionsReadout: NSVisualEffectView {
 
     override func draw(_ dirtyRect: NSRect) {
         capture.preview.draw(in: bounds, from: .zero, operation: .copy, fraction: 1, respectFlipped: true, hints: nil)
+        let radius = min(5, selection.width / 2, selection.height / 2)
+        let cutout = NSBezierPath(roundedRect: selection, xRadius: radius, yRadius: radius)
         let shade = NSBezierPath(rect: bounds)
-        shade.appendRect(selection)
+        shade.append(cutout)
         shade.windingRule = .evenOdd
         NSColor.black.withAlphaComponent(0.32).setFill()
         shade.fill()
         if !selection.isEmpty {
             NSGraphicsContext.saveGraphicsState()
-            NSBezierPath(rect: selection).addClip()
+            cutout.addClip()
             if anchor == nil || selectionDrag != nil {
                 for mark in marks { mark.draw(mosaic: capture.mosaic, screenBounds: bounds) }
             }
@@ -565,8 +567,7 @@ final class DimensionsReadout: NSVisualEffectView {
             NSGraphicsContext.restoreGraphicsState()
             if hasSelection {
                 let outline = selection.insetBy(dx: 1, dy: 1)
-                let radius = min(4, outline.width / 2, outline.height / 2)
-                let border = NSBezierPath(roundedRect: outline, xRadius: radius, yRadius: radius)
+                let border = NSBezierPath(roundedRect: outline, xRadius: radius - 1, yRadius: radius - 1)
                 Self.selectionBlue.setStroke()
                 border.lineWidth = 2
                 border.stroke()
