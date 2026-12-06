@@ -24,6 +24,12 @@ struct CaptureShortcut: Codable, Equatable {
         kVK_LeftArrow: "←", kVK_RightArrow: "→", kVK_UpArrow: "↑", kVK_DownArrow: "↓"
     ]
 
+    var isSuitableForGlobalCapture: Bool {
+        Self.functionKeys.contains(Int(key)) ||
+            modifiers & UInt32(controlKey | optionKey) != 0 ||
+            modifiers == UInt32(cmdKey | shiftKey)
+    }
+
     static func recording(_ event: NSEvent) -> CaptureShortcut? {
         let key = Int(event.keyCode)
         let modifierKeys: [(NSEvent.ModifierFlags, Int, String)] = [
@@ -40,11 +46,11 @@ struct CaptureShortcut: Codable, Equatable {
             if key == kVK_F1, modifiers == 0 { return defaultValue }
             return CaptureShortcut(key: UInt32(key), modifiers: UInt32(modifiers), label: symbols + "F" + String(index + 1))
         }
-        guard modifiers & (controlKey | optionKey | cmdKey) != 0 else { return nil }
         let characters = event.charactersIgnoringModifiers ?? ""
         let printable = characters.unicodeScalars.allSatisfy { $0.value >= 32 && $0.value != 127 && !(0xF700...0xF8FF).contains($0.value) }
         guard let name = namedKeys[key] ?? (printable && !characters.isEmpty ? characters.uppercased() : nil) else { return nil }
-        return CaptureShortcut(key: UInt32(key), modifiers: UInt32(modifiers), label: symbols + name)
+        let shortcut = CaptureShortcut(key: UInt32(key), modifiers: UInt32(modifiers), label: symbols + name)
+        return shortcut.isSuitableForGlobalCapture ? shortcut : nil
     }
 
     func matches(_ other: CaptureShortcut) -> Bool {
@@ -72,7 +78,7 @@ struct CaptureShortcut: Codable, Equatable {
             return noErr
         }, 1, &event, Unmanaged.passUnretained(self).toOpaque(), &hotKeyHandler)
         if let data = UserDefaults.standard.data(forKey: CaptureShortcut.preferencesKey),
-           let saved = try? JSONDecoder().decode(CaptureShortcut.self, from: data) {
+           let saved = try? JSONDecoder().decode(CaptureShortcut.self, from: data), saved.isSuitableForGlobalCapture {
             shortcut = saved
         }
         _ = register(shortcut)
@@ -117,7 +123,7 @@ struct CaptureShortcut: Codable, Equatable {
         defer { editingShortcut = false }
         let alert = NSAlert()
         alert.messageText = "截图快捷键"
-        alert.informativeText = "当前：\(shortcut.label)\n按下功能键，或使用 ⌘、⌥、⌃ 搭配其他键。"
+        alert.informativeText = "当前：\(shortcut.label)\n按下功能键，或使用 ⌃、⌥、⌘⇧ 搭配其他键。"
         let value = NSTextField(labelWithString: "请按下新的快捷键…")
         value.frame = CGRect(x: 0, y: 0, width: 320, height: 30)
         value.font = .systemFont(ofSize: 15, weight: .medium)
@@ -136,7 +142,7 @@ struct CaptureShortcut: Codable, Equatable {
             if event.modifierFlags.intersection(modifierKeys).isEmpty,
                [kVK_Escape, kVK_Return, kVK_Tab].contains(Int(event.keyCode)) { return event }
             pending = CaptureShortcut.recording(event)
-            value.stringValue = pending?.label ?? "请使用功能键或带 ⌘、⌥、⌃ 的组合"
+            value.stringValue = pending?.label ?? "请使用功能键或带 ⌃、⌥、⌘⇧ 的组合"
             save.isEnabled = pending != nil
             return nil
         }
@@ -164,11 +170,12 @@ struct CaptureShortcut: Codable, Equatable {
         guard !capturing, !editingShortcut, overlay == nil,
               let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main,
               let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return }
+        capturing = true
         guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
             showMessage("需要屏幕录制权限", "请在「系统设置 → 隐私与安全性 → 屏幕与系统音频录制」中启用「即截」，然后重新打开应用。")
+            capturing = false
             return
         }
-        capturing = true
         previousApp = NSWorkspace.shared.frontmostApplication
         Task {
             defer { capturing = false }
@@ -305,12 +312,17 @@ struct CaptureImage {
         mosaic = context?.makeImage().map { NSImage(cgImage: $0, size: bounds.size) }
     }
 
-    func render(selection: CGRect, marks: [Mark]) -> CGImage? {
+    func pixelRect(for selection: CGRect) -> CGRect {
         let sx = CGFloat(source.width) / bounds.width
         let sy = CGFloat(source.height) / bounds.height
-        let crop = CGRect(x: selection.minX * sx, y: selection.minY * sy,
-                          width: selection.width * sx, height: selection.height * sy).integral
-        guard let base = source.cropping(to: crop) else { return nil }
+        let pixels = CGRect(x: selection.minX * sx, y: selection.minY * sy,
+                            width: selection.width * sx, height: selection.height * sy).integral
+        return pixels.intersection(CGRect(x: 0, y: 0, width: source.width, height: source.height))
+    }
+
+    func render(selection: CGRect, marks: [Mark]) -> CGImage? {
+        let crop = pixelRect(for: selection)
+        guard !crop.isEmpty, let base = source.cropping(to: crop) else { return nil }
         if marks.isEmpty { return base }
         guard let context = CGContext(data: nil, width: base.width, height: base.height,
                                       bitsPerComponent: 8, bytesPerRow: 0,
@@ -318,7 +330,7 @@ struct CaptureImage {
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         context.draw(base, in: CGRect(x: 0, y: 0, width: base.width, height: base.height))
         context.translateBy(x: -crop.minX, y: CGFloat(base.height) + crop.minY)
-        context.scaleBy(x: sx, y: -sy)
+        context.scaleBy(x: CGFloat(source.width) / bounds.width, y: -CGFloat(source.height) / bounds.height)
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
         NSBezierPath(rect: selection).addClip()
@@ -360,6 +372,10 @@ struct SelectionHandle {
     }
 }
 
+final class DimensionsReadout: NSVisualEffectView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 @MainActor final class Editor: NSView {
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
@@ -369,7 +385,7 @@ struct SelectionHandle {
     private let bar = NSView()
     private let material = NSVisualEffectView()
     private let controls = NSStackView()
-    private let dimensions = NSVisualEffectView()
+    private let dimensions = DimensionsReadout()
     private weak var undoButton: NSButton?
     private let measure = NSTextField(labelWithString: "")
     private var toolButtons: [NSButton] = []
@@ -381,13 +397,16 @@ struct SelectionHandle {
     }
     private var selectionDrag: SelectionDrag?
     private var startingSelection = CGRect.zero
-    private static let guide = NSColor(srgbRed: 0.04, green: 0.73, blue: 0.67, alpha: 1)
-    private static let actionColor = NSColor(srgbRed: 0.00, green: 0.37, blue: 0.34, alpha: 1)
+    private static let guide = NSColor(srgbRed: 0.72, green: 0.77, blue: 1.0, alpha: 1)
+    private static let ink = NSColor(srgbRed: 0.09, green: 0.10, blue: 0.13, alpha: 1)
+    private static let toolbarText = NSColor(srgbRed: 0.89, green: 0.90, blue: 0.93, alpha: 1)
     private var tool: Tool?
     private var color = NSColor.systemRed
     private var marks: [Mark] = []
     private var draft: Mark?
     private var busy = false
+    private var hasSelection: Bool { selection.width >= 4 && selection.height >= 4 }
+    private var canExport: Bool { hasSelection && !busy && anchor == nil && draft == nil }
     private static let colors: [NSColor] = [.systemRed, .systemOrange, .systemGreen, .systemBlue, .white, .black]
 
     init(frame: CGRect, image: CGImage) {
@@ -402,40 +421,36 @@ struct SelectionHandle {
         bar.wantsLayer = true
         bar.shadow = NSShadow()
         bar.layer?.shadowColor = NSColor.black.cgColor
-        bar.layer?.shadowOpacity = 0.23
-        bar.layer?.shadowRadius = 18
-        bar.layer?.shadowOffset = CGSize(width: 0, height: -5)
-        configureMaterial(material, radius: 17)
+        bar.layer?.shadowOpacity = 0.24
+        bar.layer?.shadowRadius = 11
+        bar.layer?.shadowOffset = CGSize(width: 0, height: -4)
+        configureMaterial(material, radius: 14)
         material.autoresizingMask = [.width, .height]
         bar.addSubview(material)
-        controls.spacing = 5
+        controls.spacing = 3
         controls.alignment = .centerY
-        controls.edgeInsets = NSEdgeInsets(top: 8, left: 9, bottom: 8, right: 9)
+        controls.edgeInsets = NSEdgeInsets(top: 6, left: 7, bottom: 6, right: 7)
         controls.autoresizingMask = [.width, .height]
         material.addSubview(controls)
-        addButton("颜色", icon: "circle.inset.filled", action: #selector(pickColor(_:))).contentTintColor = color
-        addDivider()
         for tool in Tool.allCases {
             let button = addButton(tool.label, icon: tool.icon, action: #selector(pickTool(_:)))
             button.tag = tool.rawValue
             toolButtons.append(button)
         }
+        addButton("颜色", icon: "circle.inset.filled", action: #selector(pickColor(_:))).contentTintColor = color
         addDivider()
         undoButton = addButton("撤销 ⌘Z", icon: "arrow.uturn.backward", action: #selector(undoMark))
         addButton("重选", icon: "viewfinder", action: #selector(reset))
         addButton("识别文字", icon: "text.viewfinder", action: #selector(recognize))
         addDivider()
-        addButton("保存 ⌘S", icon: "arrow.down.to.line", action: #selector(save))
         addButton("取消 Esc", icon: "xmark", action: #selector(cancel))
-        let complete = addButton("复制到剪贴板 · Return / ⌘C", icon: "document.on.document",
-                                 action: #selector(copyImage), caption: "复制", prominent: true)
-        complete.setAccessibilityLabel("复制到剪贴板")
+        addButton("保存 PNG · ⌘S", action: #selector(save), caption: "保存")
+        addButton("复制到剪贴板 · Return / ⌘C", action: #selector(copyImage), caption: "复制", prominent: true)
         addSubview(bar)
 
         configureMaterial(dimensions, radius: 8)
-        dimensions.appearance = NSAppearance(named: .darkAqua)
         measure.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
-        measure.textColor = .labelColor
+        measure.textColor = Self.toolbarText
         measure.alignment = .center
         dimensions.addSubview(measure)
         addSubview(dimensions)
@@ -443,62 +458,63 @@ struct SelectionHandle {
     }
 
     private func configureMaterial(_ view: NSVisualEffectView, radius: CGFloat) {
-        view.material = .popover
+        view.material = .hudWindow
+        view.appearance = NSAppearance(named: .darkAqua)
         view.blendingMode = .withinWindow
         view.state = .active
         view.wantsLayer = true
         view.layer?.cornerRadius = radius
         view.layer?.masksToBounds = true
         view.layer?.borderWidth = 0.5
-        view.layer?.borderColor = NSColor.separatorColor.cgColor
+        view.layer?.borderColor = NSColor.white.withAlphaComponent(0.23).cgColor
     }
 
     private func addDivider() {
         let divider = NSBox()
         divider.boxType = .separator
         divider.widthAnchor.constraint(equalToConstant: 1).isActive = true
-        divider.heightAnchor.constraint(equalToConstant: 20).isActive = true
+        divider.heightAnchor.constraint(equalToConstant: 17).isActive = true
         controls.addArrangedSubview(divider)
     }
 
-    @discardableResult private func addButton(_ title: String, icon: String, action: Selector,
+    @discardableResult private func addButton(_ title: String, icon: String? = nil, action: Selector,
                                                caption: String? = nil, prominent: Bool = false) -> NSButton {
         let button = NSButton()
-        let symbol = NSImage(systemSymbolName: icon, accessibilityDescription: title)
-        button.image = symbol?.withSymbolConfiguration(.init(pointSize: 16, weight: .medium))
-        button.imagePosition = caption == nil ? .imageOnly : .imageLeading
+        if let icon {
+            let symbol = NSImage(systemSymbolName: icon, accessibilityDescription: title)
+            button.image = symbol?.withSymbolConfiguration(.init(pointSize: 15, weight: .medium))
+            button.imagePosition = .imageOnly
+        }
+        let foreground = prominent ? Self.ink : Self.toolbarText
         if let caption {
             button.attributedTitle = NSAttributedString(string: caption, attributes: [
-                .font: NSFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: NSColor.white
+                .font: NSFont.systemFont(ofSize: 13, weight: prominent ? .semibold : .medium),
+                .foregroundColor: foreground
             ])
         }
-        button.contentTintColor = prominent ? .white : .labelColor
+        button.contentTintColor = foreground
         button.isBordered = false
         button.wantsLayer = true
         button.layer?.cornerRadius = 9
-        if prominent { button.layer?.backgroundColor = Self.actionColor.cgColor }
+        if prominent { button.layer?.backgroundColor = Self.toolbarText.cgColor }
         button.target = self
         button.action = action
         button.toolTip = title
         button.setAccessibilityLabel(title)
-        button.widthAnchor.constraint(equalToConstant: caption == nil ? 33 : 77).isActive = true
-        button.heightAnchor.constraint(equalToConstant: 34).isActive = true
+        button.widthAnchor.constraint(equalToConstant: caption == nil ? 30 : 54).isActive = true
+        button.heightAnchor.constraint(equalToConstant: 32).isActive = true
         controls.addArrangedSubview(button)
         return button
     }
 
     private func placeControls() {
-        let hasSelection = selection.width >= 4 && selection.height >= 4
         dimensions.isHidden = !hasSelection
         undoButton?.isEnabled = !marks.isEmpty
         bar.isHidden = !hasSelection || anchor != nil
-        window?.invalidateCursorRects(for: self)
+        if anchor == nil { window?.invalidateCursorRects(for: self) }
         if hasSelection {
-            let sx = CGFloat(capture.source.width) / bounds.width
-            let sy = CGFloat(capture.source.height) / bounds.height
-            let widthInPixels = Int(ceil(selection.maxX * sx) - floor(selection.minX * sx))
-            let heightInPixels = Int(ceil(selection.maxY * sy) - floor(selection.minY * sy))
-            measure.stringValue = "\(widthInPixels) × \(heightInPixels)"
+            let pixels = capture.pixelRect(for: selection)
+            measure.stringValue = "\(Int(pixels.width)) × \(Int(pixels.height))"
             let width = ceil(measure.fittingSize.width) + 18
             let y = selection.minY >= 36 ? selection.minY - 31 : selection.minY + 12
             dimensions.frame = CGRect(x: max(6, min(selection.minX, bounds.width - width - 6)),
@@ -507,7 +523,7 @@ struct SelectionHandle {
         }
         if !bar.isHidden {
             let size = controls.fittingSize
-            let x = max(8, min(selection.maxX - size.width, bounds.width - size.width - 8))
+            let x = max(8, min(selection.midX - size.width / 2, bounds.width - size.width - 8))
             let below = selection.maxY + 12
             let above = selection.minY - size.height - 12
             let bottomLimit = bounds.height - size.height - 12
@@ -536,20 +552,22 @@ struct SelectionHandle {
         let shade = NSBezierPath(rect: bounds)
         shade.appendRect(selection)
         shade.windingRule = .evenOdd
-        NSColor.black.withAlphaComponent(0.33).setFill()
+        NSColor.black.withAlphaComponent(0.32).setFill()
         shade.fill()
         if !selection.isEmpty {
             NSGraphicsContext.saveGraphicsState()
             NSBezierPath(rect: selection).addClip()
-            for mark in marks { mark.draw(mosaic: capture.mosaic, screenBounds: bounds) }
+            if anchor == nil || selectionDrag != nil {
+                for mark in marks { mark.draw(mosaic: capture.mosaic, screenBounds: bounds) }
+            }
             draft?.draw(mosaic: capture.mosaic, screenBounds: bounds)
             NSGraphicsContext.restoreGraphicsState()
             let border = NSBezierPath(rect: selection)
             NSColor.black.withAlphaComponent(0.45).setStroke()
-            border.lineWidth = 3.5
+            border.lineWidth = 2.5
             border.stroke()
             Self.guide.setStroke()
-            border.lineWidth = 1.75
+            border.lineWidth = 1
             border.stroke()
             if anchor == nil || selectionDrag != nil { drawHandles() }
         }
@@ -558,15 +576,26 @@ struct SelectionHandle {
     private func drawHandles() {
         for handle in SelectionHandle.all {
             let point = handle.center(in: selection)
-            let width: CGFloat = handle.isCorner ? 9 : (handle.x == 0 ? 16 : 5)
-            let height: CGFloat = handle.isCorner ? 9 : (handle.x == 0 ? 5 : 16)
-            let box = CGRect(x: point.x - width / 2, y: point.y - height / 2, width: width, height: height)
-            let outline = NSBezierPath(roundedRect: box, xRadius: 2, yRadius: 2)
-            NSColor.white.setFill()
-            outline.fill()
-            Self.actionColor.setStroke()
-            outline.lineWidth = 1.2
-            outline.stroke()
+            let grip = NSBezierPath()
+            if handle.isCorner, selection.width >= 20, selection.height >= 20 {
+                grip.move(to: CGPoint(x: point.x - handle.x * 9, y: point.y))
+                grip.line(to: point)
+                grip.line(to: CGPoint(x: point.x, y: point.y - handle.y * 9))
+            } else if handle.x == 0, selection.width >= 30 {
+                grip.move(to: CGPoint(x: point.x - 5, y: point.y))
+                grip.line(to: CGPoint(x: point.x + 5, y: point.y))
+            } else if handle.y == 0, selection.height >= 30 {
+                grip.move(to: CGPoint(x: point.x, y: point.y - 5))
+                grip.line(to: CGPoint(x: point.x, y: point.y + 5))
+            }
+            grip.lineCapStyle = .round
+            grip.lineJoinStyle = .round
+            Self.ink.withAlphaComponent(0.85).setStroke()
+            grip.lineWidth = 5
+            grip.stroke()
+            Self.guide.setStroke()
+            grip.lineWidth = 2.5
+            grip.stroke()
         }
     }
 
@@ -595,7 +624,7 @@ struct SelectionHandle {
             anchor = point
             NSCursor.closedHand.set()
         } else {
-            reset()
+            startingSelection = selection
             anchor = point
         }
     }
@@ -630,7 +659,15 @@ struct SelectionHandle {
 
     override func mouseUp(with event: NSEvent) {
         if anchor != nil || draft != nil { mouseDragged(with: event) }
-        if selection.width < 4 || selection.height < 4 { selection = .zero }
+        if anchor != nil, selectionDrag == nil {
+            if hasSelection {
+                marks.removeAll()
+                tool = nil
+                updateTools()
+            } else {
+                selection = startingSelection
+            }
+        }
         anchor = nil
         selectionDrag = nil
         if let draft, let first = draft.points.first,
@@ -639,7 +676,6 @@ struct SelectionHandle {
         }
         draft = nil
         placeControls()
-        window?.invalidateCursorRects(for: self)
     }
 
     override func rightMouseDown(with event: NSEvent) { cancel() }
@@ -673,7 +709,7 @@ struct SelectionHandle {
     private func updateTools() {
         for button in toolButtons {
             let selected = button.tag == tool?.rawValue
-            button.contentTintColor = selected ? Self.actionColor : .labelColor
+            button.contentTintColor = selected ? Self.guide : Self.toolbarText
             button.layer?.backgroundColor = selected ? Self.guide.withAlphaComponent(0.22).cgColor : nil
             button.setAccessibilityValue(selected ? 1 : 0)
         }
@@ -742,7 +778,7 @@ struct SelectionHandle {
     }
 
     @objc private func copyImage() {
-        guard !busy, !selection.isEmpty, let png = pngData() else { return }
+        guard canExport, let png = pngData() else { return }
         let board = NSPasteboard.general
         board.clearContents()
         if board.setData(png, forType: .png) { finish?() }
@@ -750,7 +786,7 @@ struct SelectionHandle {
     }
 
     @objc private func save() {
-        guard !busy, !selection.isEmpty, let window, let png = pngData() else { return }
+        guard canExport, let window, let png = pngData() else { return }
         busy = true
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
@@ -760,6 +796,7 @@ struct SelectionHandle {
         panel.beginSheetModal(for: window) { [weak self] response in
             guard let self else { return }
             self.busy = false
+            window.makeFirstResponder(self)
             if response == .OK, let url = panel.url {
                 do {
                     try png.write(to: url, options: .atomic)
@@ -772,7 +809,7 @@ struct SelectionHandle {
     }
 
     @objc private func recognize() {
-        guard !busy, !selection.isEmpty, let image = capture.render(selection: selection, marks: marks) else { return }
+        guard canExport, let image = capture.render(selection: selection, marks: marks) else { return }
         busy = true
         Task {
             let result = await Task.detached(priority: .userInitiated) {

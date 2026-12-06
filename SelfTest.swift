@@ -15,6 +15,8 @@ import Vision
     let custom = CaptureShortcut.recording(keyEvent(kVK_ANSI_A, [.option, .command], "a"))!
     precondition(custom.label == "⌥⌘A" && custom.modifiers == UInt32(optionKey | cmdKey))
     precondition(CaptureShortcut.recording(keyEvent(kVK_ANSI_A, [], "a")) == nil)
+    precondition(CaptureShortcut.recording(keyEvent(kVK_ANSI_S, .command, "s")) == nil)
+    precondition(CaptureShortcut.recording(keyEvent(kVK_ANSI_S, [.command, .shift], "S"))?.label == "⇧⌘S")
     let bytes = try! JSONEncoder().encode(custom)
     precondition((try! JSONDecoder().decode(CaptureShortcut.self, from: bytes)) == custom)
     print("PASS: default shortcut, custom combinations and settings serialization")
@@ -31,6 +33,10 @@ import Vision
     let selection = CGRect(x: 10, y: 10, width: 150, height: 90)
     let base = image.render(selection: selection, marks: [])!
     precondition(base.width == 300 && base.height == 180)
+    let edgeSelection = CGRect(x: 190.25, y: 111.25, width: 10, height: 10)
+    let edge = image.render(selection: edgeSelection, marks: [])!
+    precondition(edge.width == 20 && edge.height == 18)
+    precondition(image.pixelRect(for: edgeSelection).size == CGSize(width: edge.width, height: edge.height))
     let marks = [
         Mark(tool: .rectangle, color: .red, points: [CGPoint(x: 20, y: 20), CGPoint(x: 110, y: 58)]),
         Mark(tool: .oval, color: .green, points: [CGPoint(x: 90, y: 30), CGPoint(x: 130, y: 65)]),
