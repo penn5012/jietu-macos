@@ -83,8 +83,49 @@ struct CaptureShortcut: Codable, Equatable {
         }
         _ = register(shortcut)
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        status.button?.image = NSImage(systemSymbolName: "viewfinder", accessibilityDescription: "即截")
+        status.button?.image = Self.menuBarIcon()
         updateMenu()
+    }
+
+    static func menuBarIcon() -> NSImage {
+        let image = NSImage(size: NSSize(width: 20, height: 18), flipped: false) { _ in
+            NSColor.black.setStroke()
+            let frame = NSBezierPath()
+            frame.lineWidth = 1.45
+            frame.lineCapStyle = .round
+            frame.lineJoinStyle = .round
+            frame.move(to: NSPoint(x: 4.2, y: 9.5))
+            frame.line(to: NSPoint(x: 4.2, y: 13.7))
+            frame.curve(to: NSPoint(x: 6.2, y: 15.7), controlPoint1: NSPoint(x: 4.2, y: 14.8), controlPoint2: NSPoint(x: 5.1, y: 15.7))
+            frame.line(to: NSPoint(x: 8.0, y: 15.7))
+            frame.move(to: NSPoint(x: 12.0, y: 15.7))
+            frame.line(to: NSPoint(x: 13.8, y: 15.7))
+            frame.curve(to: NSPoint(x: 15.8, y: 13.7), controlPoint1: NSPoint(x: 14.9, y: 15.7), controlPoint2: NSPoint(x: 15.8, y: 14.8))
+            frame.line(to: NSPoint(x: 15.8, y: 9.5))
+            frame.move(to: NSPoint(x: 4.2, y: 7.4))
+            frame.line(to: NSPoint(x: 4.2, y: 6.4))
+            frame.curve(to: NSPoint(x: 6.0, y: 4.6), controlPoint1: NSPoint(x: 4.2, y: 5.3), controlPoint2: NSPoint(x: 4.9, y: 4.6))
+            frame.line(to: NSPoint(x: 6.7, y: 4.6))
+            frame.move(to: NSPoint(x: 13.3, y: 4.6))
+            frame.line(to: NSPoint(x: 14.0, y: 4.6))
+            frame.curve(to: NSPoint(x: 15.8, y: 6.4), controlPoint1: NSPoint(x: 15.1, y: 4.6), controlPoint2: NSPoint(x: 15.8, y: 5.3))
+            frame.line(to: NSPoint(x: 15.8, y: 7.4))
+            frame.stroke()
+            let scissors = NSBezierPath()
+            scissors.lineWidth = 1.35
+            scissors.lineCapStyle = .round
+            scissors.move(to: NSPoint(x: 7.25, y: 8.3))
+            scissors.line(to: NSPoint(x: 11.75, y: 3.45))
+            scissors.move(to: NSPoint(x: 12.75, y: 8.3))
+            scissors.line(to: NSPoint(x: 8.25, y: 3.45))
+            scissors.appendOval(in: NSRect(x: 6.25, y: 1.05, width: 2.6, height: 2.6))
+            scissors.appendOval(in: NSRect(x: 11.15, y: 1.05, width: 2.6, height: 2.6))
+            scissors.stroke()
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = "即截"
+        return image
     }
 
     private func register(_ candidate: CaptureShortcut) -> Bool {
