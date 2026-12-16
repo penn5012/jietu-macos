@@ -145,7 +145,8 @@ try {
    if (Test-Path $path) { throw "Residual $path" }
  }
  Log 'PASS removal: app directory, settings, both shortcuts and registration removed'
- Answer 1
+ Get-Process -Name powershell | Where-Object { $_.MainWindowTitle -eq '卸载完成' } | ForEach-Object { [void]$_.CloseMainWindow() }
+ Start-Sleep 1
  Shot '11-after'
  Start-Process $setup -ArgumentList '/S' -Wait
  $test = Join-Path $folder 'preserve.png'
@@ -156,7 +157,8 @@ try {
  Start-Sleep 3
  if ((Test-Path $reg) -or (Test-Path $app) -or !(Test-Path $test)) { throw 'System entry failed' }
  Log 'PASS system uninstall, user image preserved'
- Answer 1
+ Get-Process -Name powershell | Where-Object { $_.MainWindowTitle -eq '卸载完成' } | ForEach-Object { [void]$_.CloseMainWindow() }
+ Start-Sleep 1
  if (!$image -or $image.Width -ne 658 -or $image.Height -ne 394) { throw 'Selection mismatch' }
  Log 'PASS'
 } catch {
