@@ -1,0 +1,22 @@
+name: JieTu Windows UI test
+on:
+  push:
+    branches: [test/windows-ui-1216]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: powershell
+        run: ./windows/ui-test.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: JieTu-UI
+          path: evidence/
+          retention-days: 3
