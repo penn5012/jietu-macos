@@ -1,4 +1,4 @@
-# 即截 Windows 版 1.0.0
+# 即截 Windows 版 1.0.1
 
 [下载 Windows 安装程序](../downloads/JieTu-Windows-Setup.exe?raw=true) · 适用于 Windows 10、11 桌面系统，使用系统自带的 .NET Framework 4.x。
 

@@ -6,7 +6,7 @@ using System.Reflection;
 
 [assembly: AssemblyTitle("即截")]
 [assembly: AssemblyProduct("即截")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
 
 static class Program {
     static readonly string Config = Path.Combine(Environment.GetFolderPath(
@@ -22,7 +22,7 @@ static class Program {
         using (var mutex = new System.Threading.Mutex(false, @"Local\JieTuScreenshot", out first)) {
             if (!first) { MessageBox.Show("即截已运行，请查看任务栏通知区域。", "即截"); return; }
             try {
-                string[] parts = File.ReadAllText(Config).Trim().Split(',');
+                string[] parts = File.ReadAllText(Config).Trim().Split(new char[] { ',' });
                 uint m, k;
                 if (parts.Length == 2 && uint.TryParse(parts[0], out m) && m <= 7 && (m & 3) != 0 &&
                     uint.TryParse(parts[1], out k) && k > 0 && k < 255) { mods = m; key = k; }

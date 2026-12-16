@@ -6,6 +6,7 @@ using System;
 using System.Runtime.InteropServices;
 public class Desktop {
  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+ [DllImport("user32.dll")] public static extern bool SystemParametersInfo(int a,int b,string c,int d);
  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);
  [DllImport("user32.dll")] public static extern void mouse_event(int flags,int a,int b,int c,int d);
  [DllImport("user32.dll")] public static extern void keybd_event(byte key,byte scan,int flags,int extra);
@@ -48,12 +49,13 @@ $un = "$folder\Uninstall.exe"
 $reg = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\JieTu'
 $setup = Resolve-Path downloads/JieTu-Windows-Setup.exe
 try {
+ [Desktop]::SystemParametersInfo(20,0,"",2)
  (New-Object -ComObject Shell.Application).MinimizeAll()
  Start-Sleep 1
  Log ([Environment]::OSVersion.VersionString)
  $hash = (Get-FileHash $setup).Hash
  Log $hash
- if ($hash -ne '9f9e49396145416bb8e0fcef0e1bc892704fb776d309da628019df9fedfa9969') { throw 'Hash mismatch' }
+ if ($hash -ne '735af597da67d8458487ef46479c87551cb7e8ed8afcf61e41da2c3f0457a999') { throw 'Hash mismatch' }
  $installer = Start-Process $setup -PassThru
  Start-Sleep 2
  Shot '01-welcome'
