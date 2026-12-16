@@ -111,7 +111,11 @@ try {
  $button = $root.FindFirst([Windows.Automation.TreeScope]::Descendants,
     (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty,'卸载即截')))
  if (!$button) { throw 'Missing uninstall button' }
- $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+ $rect = $button.Current.BoundingRectangle
+ [Desktop]::SetCursorPos([int]($rect.Left+$rect.Width/2),[int]($rect.Top+$rect.Height/2))
+ Start-Sleep -Milliseconds 150
+ [Desktop]::mouse_event(2,0,0,0,0)
+ [Desktop]::mouse_event(4,0,0,0,0)
  Shot '09-confirm'
  function Answer($id) {
     $btn = [Desktop]::GetDlgItem([Desktop]::GetForegroundWindow(),$id)
@@ -122,7 +126,11 @@ try {
  Answer 7
  if ($p.HasExited -or !(Test-Path $app)) { throw 'Cancel failed' }
  Log 'PASS cancel'
- $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+ $rect = $button.Current.BoundingRectangle
+ [Desktop]::SetCursorPos([int]($rect.Left+$rect.Width/2),[int]($rect.Top+$rect.Height/2))
+ Start-Sleep -Milliseconds 150
+ [Desktop]::mouse_event(2,0,0,0,0)
+ [Desktop]::mouse_event(4,0,0,0,0)
  Start-Sleep 1
  Answer 6
  Start-Sleep 3

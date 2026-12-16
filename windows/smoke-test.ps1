@@ -6,7 +6,8 @@ $name = ([string][char]0x5373) + [char]0x622A + '.lnk'
 $links = @('Programs','DesktopDirectory') | ForEach-Object {
     Join-Path ([Environment]::GetFolderPath($_)) $name
 }
-foreach ($path in (@($dir,$reg) + $links)) {
+$config = Join-Path $env:APPDATA 'JieTu'
+foreach ($path in (@($dir,$reg,$config) + $links)) {
     if (Test-Path -LiteralPath $path) { throw "Use a clean test account: $path exists" }
 }
 $setup = Join-Path $PSScriptRoot '..\downloads\JieTu-Windows-Setup.exe'
@@ -23,9 +24,10 @@ try {
     $mutex.Dispose()
 } finally {
     if ($proc -and !$proc.HasExited) { $proc.Kill(); $proc.WaitForExit() }
-    Start-Process (Join-Path $dir 'Uninstall.exe') -ArgumentList '/S' -Wait
+    Write-Output 'Confirm removal and dismiss the completion message.'
+    Start-Process $app -ArgumentList '--uninstall' -Wait
 }
-foreach ($path in (@($app,$reg) + $links)) {
+foreach ($path in (@($dir,$reg,$config) + $links)) {
     if (Test-Path -LiteralPath $path) { throw "Uninstall left $path" }
 }
 Write-Output 'PASS'
