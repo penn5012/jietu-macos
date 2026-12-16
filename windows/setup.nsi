@@ -7,13 +7,12 @@ OutFile "../downloads/JieTu-Windows-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\JieTu"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
-VIProductVersion "1.0.1.0"
+VIProductVersion "1.1.0.0"
 VIAddVersionKey "ProductName" "即截"
 VIAddVersionKey "FileDescription" "即截 Windows 安装程序"
-VIAddVersionKey "FileVersion" "1.0.1"
+VIAddVersionKey "FileVersion" "1.1.0"
 VIAddVersionKey "LegalCopyright" "即截"
 !define MUI_ICON "JieTu.ico"
-!define MUI_UNICON "JieTu.ico"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TEXT "安装后，按 Ctrl + Alt + A 即可截图。右键任务栏通知区域的即截图标可更改快捷键。$\r$\n$\r$\n如已运行即截，请先从托盘菜单退出。"
 !insertmacro MUI_PAGE_WELCOME
@@ -21,8 +20,6 @@ VIAddVersionKey "LegalCopyright" "即截"
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\JieTu.exe"
 !insertmacro MUI_PAGE_FINISH
-!insertmacro MUI_UNPAGE_CONFIRM
-!insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
 !macro CheckRunning
@@ -40,13 +37,20 @@ Section "即截主程序和开始菜单快捷方式" Main
   !insertmacro CheckRunning
   SetOutPath "$INSTDIR"
   File "build/JieTu.exe"
-  WriteUninstaller "$INSTDIR\Uninstall.exe"
+  ReadRegStr $0 HKCU "${REGKEY}" "UninstallString"
+  ${If} $0 == '"$INSTDIR\Uninstall.exe"'
+    ClearErrors
+    Delete "$INSTDIR\Uninstall.exe"
+    IfErrors 0 +3
+      MessageBox MB_ICONSTOP "无法移除旧版卸载程序，请关闭后重试。" /SD IDOK
+      Abort
+  ${EndIf}
   CreateShortcut "$SMPROGRAMS\即截.lnk" "$INSTDIR\JieTu.exe"
   WriteRegStr HKCU "${REGKEY}" "DisplayName" "即截"
-  WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "1.0.1"
+  WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "1.1.0"
   WriteRegStr HKCU "${REGKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${REGKEY}" "DisplayIcon" "$INSTDIR\JieTu.exe"
-  WriteRegStr HKCU "${REGKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  WriteRegStr HKCU "${REGKEY}" "UninstallString" '"$INSTDIR\JieTu.exe" --uninstall'
   WriteRegDWORD HKCU "${REGKEY}" "NoModify" 1
   WriteRegDWORD HKCU "${REGKEY}" "NoRepair" 1
 SectionEnd
@@ -57,16 +61,3 @@ SectionEnd
   !insertmacro MUI_DESCRIPTION_TEXT ${Main} "安装到当前用户的本地应用目录。"
   !insertmacro MUI_DESCRIPTION_TEXT ${Desktop} "在桌面添加即截启动图标。"
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
-Section "Uninstall"
-  !insertmacro CheckRunning
-  ClearErrors
-  Delete "$INSTDIR\JieTu.exe"
-  IfErrors 0 +3
-    MessageBox MB_ICONSTOP "无法移除即截。请退出程序后重新卸载。" /SD IDOK
-    Abort
-  Delete "$SMPROGRAMS\即截.lnk"
-  Delete "$DESKTOP\即截.lnk"
-  Delete "$INSTDIR\Uninstall.exe"
-  RMDir "$INSTDIR"
-  DeleteRegKey HKCU "${REGKEY}"
-SectionEnd

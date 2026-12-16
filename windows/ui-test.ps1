@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $dest = (New-Item -ItemType Directory evidence).FullName
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 Add-Type @'
@@ -55,7 +55,7 @@ try {
  Log ([Environment]::OSVersion.VersionString)
  $hash = (Get-FileHash $setup).Hash
  Log $hash
- if ($hash -ne '735af597da67d8458487ef46479c87551cb7e8ed8afcf61e41da2c3f0457a999') { throw 'Hash mismatch' }
+ if ($hash -ne '22ba0fc37f1a5217d2f33ad9c6f3bc97412f6275d72bbea92f3f8f0fa518c657') { throw 'Hash mismatch' }
  $installer = Start-Process $setup -PassThru
  Start-Sleep 2
  Shot '01-welcome'
@@ -64,8 +64,8 @@ try {
  NextPage
  Start-Sleep 2
  Shot '03-install'
- if (!(Test-Path $app) -or !(Test-Path $un) -or !(Test-Path $reg)) { throw 'Installation failed' }
- Log 'PASS install: JieTu.exe, Uninstall.exe, registry'
+ if (!(Test-Path $app) -or (Test-Path $un) -or !(Test-Path $reg)) { throw 'Installation failed' }
+ Log 'PASS install: JieTu.exe only, registry'
  NextPage
  Start-Sleep 1
  if (!$installer.HasExited) { NextPage }
@@ -94,19 +94,55 @@ try {
   $image.Save("$dest\07-clipboard.png",[Drawing.Imaging.ImageFormat]::Png)
   Log "Clipboard: $($image.Width) x $($image.Height)"
  } else { Log 'FAIL clipboard'; [Windows.Forms.SendKeys]::SendWait('{ESC}') }
- foreach ($t in $p.Threads) { [Desktop]::PostThreadMessage($t.Id,18,0,0) }
- if (!$p.WaitForExit(3000)) { throw 'Exit failed' }
- Start-Process $un
+ $cfg = Join-Path $env:APPDATA 'JieTu'
+ [void][IO.Directory]::CreateDirectory($cfg)
+ Set-Content -LiteralPath "$cfg\shortcut.txt" -Value '3,65'
+ $links = @('Programs','DesktopDirectory') | ForEach-Object {
+   Join-Path ([Environment]::GetFolderPath($_)) '即截.lnk'
+ }
+ foreach ($link in $links) { if (!(Test-Path $link)) { throw "missing $link" } }
+ $cmd = (Get-ItemProperty $reg).UninstallString
+ if ($cmd -ne ('"' + $app + '" --uninstall')) { throw $cmd }
+ Start-Process $app -ArgumentList '--settings'
+ Start-Sleep 1
+ Shot '08-settings'
+ Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+ $root = [Windows.Automation.AutomationElement]::RootElement
+ $button = $root.FindFirst([Windows.Automation.TreeScope]::Descendants,
+    (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty,'卸载即截')))
+ if (!$button) { throw 'Missing uninstall button' }
+ $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+ Shot '09-confirm'
+ function Answer($id) {
+    $btn = [Desktop]::GetDlgItem([Desktop]::GetForegroundWindow(),$id)
+    if ($btn -eq [IntPtr]::Zero) { throw "Missing button $id" }
+    [Desktop]::PostMessage($btn,245,0,0)
+    Start-Sleep 1
+ }
+ Answer 7
+ if ($p.HasExited -or !(Test-Path $app)) { throw 'Cancel failed' }
+ Log 'PASS cancel'
+ $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+ Start-Sleep 1
+ Answer 6
+ Start-Sleep 3
+ Shot '10-removed'
+ foreach ($path in (@($folder,$cfg,$reg) + $links)) {
+   if (Test-Path $path) { throw "Residual $path" }
+ }
+ Log 'PASS removal: app directory, settings, both shortcuts and registration removed'
+ Answer 1
+ Shot '11-after'
+ Start-Process $setup -ArgumentList '/S' -Wait
+ $test = Join-Path $folder 'preserve.png'
+ Copy-Item "$dest\07-clipboard.png" $test
+ Start-Process $app -ArgumentList '--uninstall'
  Start-Sleep 2
- Shot '08-uninstall'
- NextPage
- Start-Sleep 2
- Shot '09-removed'
- NextPage
- Start-Sleep 2
- Shot '10-after'
- if ((Test-Path $app) -or (Test-Path $un) -or (Test-Path $reg)) { throw 'Uninstall failed' }
- Log 'PASS removal: both executables and registry entry removed'
+ Answer 6
+ Start-Sleep 3
+ if ((Test-Path $reg) -or (Test-Path $app) -or !(Test-Path $test)) { throw 'System entry failed' }
+ Log 'PASS system uninstall, user image preserved'
+ Answer 1
  if (!$image -or $image.Width -ne 658 -or $image.Height -ne 394) { throw 'Selection mismatch' }
  Log 'PASS'
 } catch {
