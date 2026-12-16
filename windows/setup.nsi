@@ -7,10 +7,10 @@ OutFile "../downloads/JieTu-Windows-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\JieTu"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
-VIProductVersion "1.1.0.0"
+VIProductVersion "1.1.1.0"
 VIAddVersionKey "ProductName" "即截"
 VIAddVersionKey "FileDescription" "即截 Windows 安装程序"
-VIAddVersionKey "FileVersion" "1.1.0"
+VIAddVersionKey "FileVersion" "1.1.1"
 VIAddVersionKey "LegalCopyright" "即截"
 !define MUI_ICON "JieTu.ico"
 !define MUI_ABORTWARNING
@@ -50,7 +50,7 @@ Section "即截主程序和开始菜单快捷方式" Main
   IfErrors +2
   WriteRegStr HKCU "${REGKEY}" "StartMenuLink" "$SMPROGRAMS\即截.lnk"
   WriteRegStr HKCU "${REGKEY}" "DisplayName" "即截"
-  WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "1.1.0"
+  WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "1.1.1"
   WriteRegStr HKCU "${REGKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${REGKEY}" "DisplayIcon" "$INSTDIR\JieTu.exe"
   WriteRegStr HKCU "${REGKEY}" "UninstallString" '"$INSTDIR\JieTu.exe" --uninstall'

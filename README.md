@@ -1,6 +1,8 @@
+<img src="assets/JieTu.png" alt="即截应用图标" width="96">
+
 # 即截
 
-## Windows 版 1.1.0
+## Windows 版 1.1.1
 
 [下载安装程序](downloads/JieTu-Windows-Setup.exe?raw=true) · [查看图文教程](windows/README.md) · [实测截图与报告](windows/screenshots/1.1.0/)
 
@@ -8,7 +10,7 @@
 
 [![Windows 版框选与标注工具栏](windows/screenshots/1.1.0/06-selection.png)](windows/README.md)
 
-## macOS 版
+## macOS 版 0.4.7
 
 独立的 macOS 菜单栏截图工具。需要 macOS 14 或更高版本，适用于 Apple 芯片和 Intel Mac。
 

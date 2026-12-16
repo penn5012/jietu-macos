@@ -1,8 +1,8 @@
-# 即截 Windows 版 1.1.0 图文教程
+# 即截 Windows 版 1.1.1 图文教程
 
 [下载安装程序](../downloads/JieTu-Windows-Setup.exe?raw=true) · [查看全部实测原图](screenshots/1.1.0/) · [返回项目首页](../README.md)
 
-适用于 Windows 10 和 Windows 11 桌面系统，使用系统自带的 .NET Framework。下图来自 Windows Server 2025 测试桌面，任务栏和系统提示可能与你的电脑略有不同。
+适用于 Windows 10 和 Windows 11 桌面系统，使用系统自带的 .NET Framework。1.1.1 更新了图标。下图来自 1.1.0 的 Windows Server 2025 测试桌面，任务栏和系统提示可能与你的电脑略有不同。
 
 ## 1. 安装和启动
 
@@ -59,5 +59,7 @@
 ## 测试与构建
 
 [实测报告](screenshots/1.1.0/report.txt)记录了安装、框选复制、取消卸载、确认卸载及保留用户图片的验证结果。[全部 11 张原图](screenshots/1.1.0/)中，第 04 张为测试机的系统提示，第 05 张为资源管理器加载画面。
+
+若更换应用图标，更新 `assets/JieTu.png` 后在仓库根目录执行 `swift DrawIcon.swift windows/JieTu.ico`。
 
 在 macOS 安装 Mono 和 NSIS（`brew install mono makensis`），从仓库根目录运行 `./windows/build.sh`。主程序输出到 `windows/build/JieTu.exe`，安装包和校验文件输出到 `downloads/`。可在未安装即截的 Windows 测试账户中运行 `windows\smoke-test.ps1`，按提示确认卸载。

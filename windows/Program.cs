@@ -6,7 +6,7 @@ using System.Reflection;
 
 [assembly: AssemblyTitle("即截")]
 [assembly: AssemblyProduct("即截")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.1.1.0")]
 
 static class Program {
     static readonly string Config = Path.Combine(Environment.GetFolderPath(
