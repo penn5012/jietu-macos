@@ -5,6 +5,8 @@ Add-Type @'
 using System;
 using System.Runtime.InteropServices;
 public class Desktop {
+ [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string cls,string title);
+ [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
  [DllImport("user32.dll")] public static extern bool SystemParametersInfo(int a,int b,string c,int d);
  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);
@@ -118,7 +120,10 @@ try {
  [Desktop]::mouse_event(4,0,0,0,0)
  Shot '09-confirm'
  function Answer($id) {
-    $btn = [Desktop]::GetDlgItem([Desktop]::GetForegroundWindow(),$id)
+    $title = if ($id -eq 1) { '卸载完成' } else { '卸载即截？' }
+    $wnd = [Desktop]::FindWindow('#32770',$title)
+    if ($wnd -eq [IntPtr]::Zero) { $wnd = [Desktop]::GetForegroundWindow() }
+    $btn = [Desktop]::GetDlgItem($wnd,$id)
     if ($btn -eq [IntPtr]::Zero) { throw "Missing button $id" }
     [Desktop]::PostMessage($btn,245,0,0)
     Start-Sleep 1
@@ -134,6 +139,7 @@ try {
  Start-Sleep 1
  Answer 6
  Start-Sleep 3
+ [Desktop]::SetForegroundWindow([Desktop]::FindWindow('#32770','卸载完成'))
  Shot '10-removed'
  foreach ($path in (@($folder,$cfg,$reg) + $links)) {
    if (Test-Path $path) { throw "Residual $path" }
