@@ -55,7 +55,7 @@ try {
  Log ([Environment]::OSVersion.VersionString)
  $hash = (Get-FileHash $setup).Hash
  Log $hash
- if ($hash -ne '22ba0fc37f1a5217d2f33ad9c6f3bc97412f6275d72bbea92f3f8f0fa518c657') { throw 'Hash mismatch' }
+ if ($hash -ne '297904ec53ec2d99f0f220255363527b4bcaacafc38df22a4f8711dc0476742e') { throw 'Hash mismatch' }
  $installer = Start-Process $setup -PassThru
  Start-Sleep 2
  Shot '01-welcome'

@@ -45,7 +45,10 @@ Section "即截主程序和开始菜单快捷方式" Main
       MessageBox MB_ICONSTOP "无法移除旧版卸载程序，请关闭后重试。" /SD IDOK
       Abort
   ${EndIf}
+  ClearErrors
   CreateShortcut "$SMPROGRAMS\即截.lnk" "$INSTDIR\JieTu.exe"
+  IfErrors +2
+  WriteRegStr HKCU "${REGKEY}" "StartMenuLink" "$SMPROGRAMS\即截.lnk"
   WriteRegStr HKCU "${REGKEY}" "DisplayName" "即截"
   WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "1.1.0"
   WriteRegStr HKCU "${REGKEY}" "InstallLocation" "$INSTDIR"
@@ -55,7 +58,10 @@ Section "即截主程序和开始菜单快捷方式" Main
   WriteRegDWORD HKCU "${REGKEY}" "NoRepair" 1
 SectionEnd
 Section "创建桌面快捷方式" Desktop
+  ClearErrors
   CreateShortcut "$DESKTOP\即截.lnk" "$INSTDIR\JieTu.exe"
+  IfErrors +2
+  WriteRegStr HKCU "${REGKEY}" "DesktopLink" "$DESKTOP\即截.lnk"
 SectionEnd
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${Main} "安装到当前用户的本地应用目录。"

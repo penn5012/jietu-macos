@@ -16,11 +16,14 @@ try {
             throw ('请检查重定向目录 ' + $path)
         }
     }
-    $shell = New-Object -ComObject WScript.Shell
-    foreach ($special in 'Programs','DesktopDirectory') {
-        $link = Join-Path ([Environment]::GetFolderPath($special)) '即截.lnk'
-        if ([IO.File]::Exists($link) -and $shell.CreateShortcut($link).TargetPath -eq $app) {
+    # Only remove links the installer successfully created at these exact paths.
+    $links = @{StartMenuLink='Programs'; DesktopLink='DesktopDirectory'}
+    foreach ($name in $links.Keys) {
+        $link = Join-Path ([Environment]::GetFolderPath($links[$name])) '即截.lnk'
+        $owned = [Microsoft.Win32.Registry]::GetValue(('HKEY_CURRENT_USER\' + $reg),$name,'')
+        if ($owned -eq $link) {
             [IO.File]::Delete($link)
+            if ([IO.File]::Exists($link)) { throw ('无法删除快捷方式 ' + $link) }
         }
     }
     if ([IO.Directory]::Exists($config)) { [IO.File]::Delete((Join-Path $config 'shortcut.txt')) }
