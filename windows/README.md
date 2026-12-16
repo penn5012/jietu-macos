@@ -1,7 +1,16 @@
-# 即截 Windows 版
+# 即截 Windows 版 1.0.0
 
-适用于 Windows 10 和 Windows 11。将整个文件夹解压后，双击「启动即截.cmd」。运行后在任务栏通知区域找到即截，默认按 Ctrl + Alt + A 截图。右键托盘图标可截图、设置快捷键或退出。
+[下载 Windows 安装程序](../downloads/JieTu-Windows-Setup.exe?raw=true) · 适用于 Windows 10、11 桌面系统，使用系统自带的 .NET Framework 4.x。
 
-拖动框选区域，工具栏提供矩形、椭圆、箭头、画笔、文字、矩形区域马赛克、撤销、重选、保存和复制。Enter 或 Ctrl+C 复制，Ctrl+S 保存 PNG，Ctrl+Z 撤销，Esc 取消。PNG 带透明圆角。快捷键可在托盘菜单中更改，组合需要包含 Ctrl 或 Alt。
+1. 双击 `JieTu-Windows-Setup.exe`，按中文向导安装，可取消创建桌面快捷方式。安装到当前用户的 `%LOCALAPPDATA%\Programs\JieTu`，无需管理员权限。
+2. 安装完成后运行即截，或从开始菜单启动。在任务栏通知区域（可能在隐藏图标中）双击即截图标，或按 **Ctrl + Alt + A** 截图。右键图标可更改快捷键或退出。升级前请先退出旧版。
+3. 拖动框选后可标注矩形、椭圆、箭头、画笔、文字和马赛克。Enter 或 Ctrl+C 复制，Ctrl+S 保存透明圆角 PNG，Ctrl+Z 撤销，Esc 取消。
+4. 卸载时先退出即截，再从 Windows 设置 → 应用中找到即截并卸载。截图和 `%APPDATA%\JieTu\shortcut.txt` 快捷键设置会保留。
 
-程序运行于 Windows 自带的 Windows PowerShell 5.1 和 .NET Framework。请保留启动文件与 JieTu.ps1 在同一文件夹。当前提供脚本启动版本，长截图、文字识别及拖动已有选区调整大小尚未实现。
+安装包尚未签名，Windows 可能提示未知发布者。可用 PowerShell 的 `Get-FileHash .\JieTu-Windows-Setup.exe` 核对仓库中的 SHA-256。
+
+## 构建和验证
+
+在 macOS 上安装 Mono 和 NSIS（`brew install mono makensis`），从仓库根目录执行 `./windows/build.sh`。应用位于 `windows/build/JieTu.exe`，安装程序位于 `downloads/`。安装版无需 PowerShell 或 Mono。原 .cmd 和 .ps1 仅用于旧版。
+
+在未安装即截的 Windows 测试账户中，用 PowerShell 运行 `windows\smoke-test.ps1` 检查静默安装、启动和卸载。交互式框选、快捷键、标注及多显示器需另行手测。

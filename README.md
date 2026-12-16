@@ -1,5 +1,9 @@
 # 即截
 
+[下载 Windows 安装程序](downloads/JieTu-Windows-Setup.exe?raw=true) · [Windows 使用说明](windows/README.md)
+
+## macOS 版
+
 独立的 macOS 菜单栏截图工具。需要 macOS 14 或更高版本，适用于 Apple 芯片和 Intel Mac。
 
 ## 使用
