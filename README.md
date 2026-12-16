@@ -1,12 +1,18 @@
 # 即截
 
-[下载 Windows 安装程序](downloads/JieTu-Windows-Setup.exe?raw=true) · [Windows 使用说明](windows/README.md)
+## Windows 版 1.1.0
+
+[下载安装程序](downloads/JieTu-Windows-Setup.exe?raw=true) · [查看图文教程](windows/README.md) · [实测截图与报告](windows/screenshots/1.1.0/)
+
+按 **Ctrl + Alt + A**，拖动框选，按 **Enter** 复制或 **Ctrl + S** 保存。右键任务栏通知区域的即截图标，选择「设置」即可修改快捷键或卸载即截。
+
+[![Windows 版框选与标注工具栏](windows/screenshots/1.1.0/06-selection.png)](windows/README.md)
 
 ## macOS 版
 
 独立的 macOS 菜单栏截图工具。需要 macOS 14 或更高版本，适用于 Apple 芯片和 Intel Mac。
 
-## 使用
+### 使用
 
 1. 解压即截应用，移入「应用程序」后双击打开。菜单栏会出现取景框图标。
 2. 按 Fn + F1，或选择菜单栏里的「区域截图」。Fn + F1 适用于顶排默认调节亮度的 Mac 键盘。如果已开启「将 F1、F2 等键用作标准功能键」，请关闭该选项以使用 Fn + F1。
@@ -18,7 +24,7 @@
 
 截图和文字识别在本机执行。当前版本支持单屏区域截图。滚动长截图、录屏和跨显示器选区尚未实现。
 
-## 源码构建
+### 源码构建
 
 安装 Apple Command Line Tools 后运行 `./build.sh`。默认输出到 `build/即截.app`，也可传入完整的 .app 路径。构建产物采用本地临时签名。
 

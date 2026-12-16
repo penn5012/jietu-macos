@@ -1,0 +1,18 @@
+Microsoft Windows NT 10.0.26100.0
+297904EC53EC2D99F0F220255363527B4BCAACAFC38DF22A4F8711DC0476742E
+01-welcome {X=0,Y=0,Width=1024,Height=768}
+02-components {X=0,Y=0,Width=1024,Height=768}
+03-install {X=0,Y=0,Width=1024,Height=768}
+PASS install: JieTu.exe only, registry
+04-launch {X=0,Y=0,Width=1024,Height=768}
+05-installed-files {X=0,Y=0,Width=1024,Height=768}
+06-selection {X=0,Y=0,Width=1024,Height=768}
+Clipboard: 658 x 394
+08-settings {X=0,Y=0,Width=1024,Height=768}
+09-confirm {X=0,Y=0,Width=1024,Height=768}
+PASS cancel
+10-removed {X=0,Y=0,Width=1024,Height=768}
+PASS removal: app directory, settings, both shortcuts and registration removed
+11-after {X=0,Y=0,Width=1024,Height=768}
+PASS system uninstall, user image preserved
+PASS
