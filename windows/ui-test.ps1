@@ -48,6 +48,8 @@ $un = "$folder\Uninstall.exe"
 $reg = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\JieTu'
 $setup = Resolve-Path downloads/JieTu-Windows-Setup.exe
 try {
+ (New-Object -ComObject Shell.Application).MinimizeAll()
+ Start-Sleep 1
  Log ([Environment]::OSVersion.VersionString)
  $hash = (Get-FileHash $setup).Hash
  Log $hash
@@ -69,7 +71,11 @@ try {
  $p = Get-Process JieTu -ErrorAction SilentlyContinue | Select-Object -First 1
  if (!$p) { $p = Start-Process $app -PassThru; Start-Sleep 2 }
  Shot '04-launch'
- if ($p.HasExited) { throw 'App exited' }
+ if ($p.HasExited) {
+  Log "Original exit: $($p.ExitCode)"
+  Get-WinEvent -FilterHashtable @{LogName='Application';StartTime=(Get-Date).AddMinutes(-2)} -ErrorAction SilentlyContinue | Where-Object Message -Match 'JieTu.exe' | ForEach-Object {Log $_.Message}
+  throw 'App exited'
+ }
  Start-Process explorer.exe -ArgumentList $folder
  Start-Sleep 2
  Shot '05-installed-files'
