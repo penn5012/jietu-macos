@@ -233,7 +233,7 @@ public class CaptureForm : Form {
     }
     private void SaveImage() {
         if (selection.Width < 4 || selection.Height < 4) return;
-        using (var dialog = new SaveFileDialog { Filter = "PNG 图片|*.png", FileName = "即截-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".png" }) {
+        using (var dialog = new SaveFileDialog { Filter = "PNG 图片|*.png", FileName = "Grab-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".png" }) {
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             try { using (var image = Render()) image.Save(dialog.FileName, System.Drawing.Imaging.ImageFormat.Png); Close(); }
             catch (Exception ex) { MessageBox.Show(this, ex.Message, "无法保存截图"); }
@@ -270,11 +270,11 @@ public class TextInput : Form {
 [System.Windows.Forms.Application]::EnableVisualStyles()
 $createdNew = $false
 $mutex = New-Object System.Threading.Mutex($true, 'Local\JieTuScreenshot', [ref]$createdNew)
-if (-not $createdNew) { [System.Windows.Forms.MessageBox]::Show('即截已经在运行，请查看任务栏通知区域。'); $mutex.Dispose(); exit }
+if (-not $createdNew) { [System.Windows.Forms.MessageBox]::Show('Grab 已经在运行，请查看任务栏通知区域。'); $mutex.Dispose(); exit }
 
 $context = New-Object System.Windows.Forms.ApplicationContext
 $tray = New-Object System.Windows.Forms.NotifyIcon
-$tray.Text = '即截'
+$tray.Text = 'Grab'
 $tray.Icon = [System.Drawing.SystemIcons]::Application
 $tray.Visible = $true
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
@@ -370,8 +370,8 @@ $menu.Items.Add('快捷键设置…', $null, [System.EventHandler]{
     }
     $dialog.Dispose()
 }) | Out-Null
-$menu.Items.Add('退出即截', $null, [System.EventHandler]{ $context.ExitThread() }) | Out-Null
+$menu.Items.Add('退出 Grab', $null, [System.EventHandler]{ $context.ExitThread() }) | Out-Null
 $tray.ContextMenuStrip = $menu
-if (-not $registered) { $tray.ShowBalloonTip(5000, '即截', '快捷键注册失败，请在通知区域设置其他组合。', [System.Windows.Forms.ToolTipIcon]::Warning) }
+if (-not $registered) { $tray.ShowBalloonTip(5000, 'Grab', '快捷键注册失败，请在通知区域设置其他组合。', [System.Windows.Forms.ToolTipIcon]::Warning) }
 try { [System.Windows.Forms.Application]::Run($context) }
 finally { $tray.Visible = $false; $tray.Dispose(); $menu.Dispose(); $hotkey.Dispose(); $mutex.ReleaseMutex(); $mutex.Dispose() }

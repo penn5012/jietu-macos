@@ -229,7 +229,7 @@ public class CaptureForm : Form {
     }
     private void SaveImage() {
         if (selection.Width < 4 || selection.Height < 4) return;
-        using (var dialog = new SaveFileDialog { Filter = "PNG 图片|*.png", FileName = "即截-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".png" }) {
+        using (var dialog = new SaveFileDialog { Filter = "PNG 图片|*.png", FileName = "Grab-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".png" }) {
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             try { using (var image = Render()) image.Save(dialog.FileName, System.Drawing.Imaging.ImageFormat.Png); Close(); }
             catch (Exception ex) { MessageBox.Show(this, ex.Message, "无法保存截图"); }

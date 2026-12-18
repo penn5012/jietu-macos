@@ -124,7 +124,7 @@ struct CaptureShortcut: Codable, Equatable {
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = "即截"
+        image.accessibilityDescription = "Grab"
         return image
     }
 
@@ -144,7 +144,7 @@ struct CaptureShortcut: Codable, Equatable {
 
     private func updateMenu() {
         let registered = hotKey != nil
-        status.button?.toolTip = registered ? "即截 · \(shortcut.label)" : "即截"
+        status.button?.toolTip = registered ? "Grab · \(shortcut.label)" : "Grab"
         let menu = NSMenu()
         let start = menu.addItem(withTitle: registered ? "区域截图  \(shortcut.label)" : "区域截图",
                                  action: #selector(startCapture), keyEquivalent: "")
@@ -154,7 +154,7 @@ struct CaptureShortcut: Codable, Equatable {
         }
         menu.addItem(withTitle: "快捷键设置…", action: #selector(changeShortcut), keyEquivalent: "").target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: "退出即截", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "退出 Grab", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         status.menu = menu
     }
 
@@ -213,7 +213,7 @@ struct CaptureShortcut: Codable, Equatable {
               let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return }
         capturing = true
         guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
-            showMessage("需要屏幕录制权限", "请在「系统设置 → 隐私与安全性 → 屏幕与系统音频录制」中启用「即截」，然后重新打开应用。")
+            showMessage("需要屏幕录制权限", "请在「系统设置 → 隐私与安全性 → 屏幕与系统音频录制」中启用「Grab」，然后重新打开应用。")
             capturing = false
             return
         }
@@ -823,7 +823,7 @@ final class DimensionsReadout: NSVisualEffectView {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
         let stamp = Date.now.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false).timeSeparator(.omitted).timeZone(separator: .omitted))
-        panel.nameFieldStringValue = "即截-\(stamp).png"
+        panel.nameFieldStringValue = "Grab-\(stamp).png"
         panel.canCreateDirectories = true
         panel.beginSheetModal(for: window) { [weak self] response in
             guard let self else { return }

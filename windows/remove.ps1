@@ -1,11 +1,11 @@
-# Embedded in JieTu.exe. Runs in the system host after the user confirms removal.
+# Embedded in Grab.exe. Runs in the system host after the user confirms removal.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
 try {
     $parent = Get-Process -Id $env:JIETU_PID -ErrorAction SilentlyContinue
-    if ($parent -and !$parent.WaitForExit(15000)) { throw '请先退出即截，再重试。' }
+    if ($parent -and !$parent.WaitForExit(15000)) { throw '请先退出 Grab，再重试。' }
     $dir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs\JieTu'
-    $app = Join-Path $dir 'JieTu.exe'
+    $app = Join-Path $dir 'Grab.exe'
     $config = Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'JieTu'
     $reg = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\JieTu'
     if ([Microsoft.Win32.Registry]::GetValue(('HKEY_CURRENT_USER\' + $reg),'InstallLocation','') -ne $dir) {
@@ -19,7 +19,7 @@ try {
     # Only remove links the installer successfully created at these exact paths.
     $links = @{StartMenuLink='Programs'; DesktopLink='DesktopDirectory'}
     foreach ($name in $links.Keys) {
-        $link = Join-Path ([Environment]::GetFolderPath($links[$name])) '即截.lnk'
+        $link = Join-Path ([Environment]::GetFolderPath($links[$name])) 'Grab.lnk'
         $owned = [Microsoft.Win32.Registry]::GetValue(('HKEY_CURRENT_USER\' + $reg),$name,'')
         if ($owned -eq $link) {
             [IO.File]::Delete($link)
@@ -36,7 +36,7 @@ try {
     }
     [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKey($reg,$false)
     if (![IO.Directory]::GetFileSystemEntries($dir).Length) { [IO.Directory]::Delete($dir) }
-    [Windows.Forms.MessageBox]::Show('即截已卸载，快捷键设置已清除。','卸载完成')
+    [Windows.Forms.MessageBox]::Show('Grab 已卸载，快捷键设置已清除。','卸载完成')
 } catch {
     [Windows.Forms.MessageBox]::Show($_.Exception.Message,'卸载未完成')
 }

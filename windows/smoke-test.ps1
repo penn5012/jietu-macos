@@ -1,8 +1,8 @@
 $ErrorActionPreference = 'Stop'
 $dir = Join-Path $env:LOCALAPPDATA 'Programs\JieTu'
-$app = Join-Path $dir 'JieTu.exe'
+$app = Join-Path $dir 'Grab.exe'
 $reg = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\JieTu'
-$name = ([string][char]0x5373) + [char]0x622A + '.lnk'
+$name = 'Grab.lnk'
 $links = @('Programs','DesktopDirectory') | ForEach-Object {
     Join-Path ([Environment]::GetFolderPath($_)) $name
 }
@@ -10,7 +10,7 @@ $config = Join-Path $env:APPDATA 'JieTu'
 foreach ($path in (@($dir,$reg,$config) + $links)) {
     if (Test-Path -LiteralPath $path) { throw "Use a clean test account: $path exists" }
 }
-$setup = Join-Path $PSScriptRoot '..\downloads\JieTu-Windows-Setup.exe'
+$setup = Join-Path $PSScriptRoot '..\downloads\Grab-Windows-Setup.exe'
 if ((Start-Process $setup -ArgumentList '/S' -Wait -PassThru).ExitCode) { throw 'Install failed' }
 $proc = $null
 try {

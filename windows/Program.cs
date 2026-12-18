@@ -4,9 +4,9 @@ using System.Drawing;
 using System.IO;
 using System.Reflection;
 
-[assembly: AssemblyTitle("即截")]
-[assembly: AssemblyProduct("即截")]
-[assembly: AssemblyVersion("1.1.1.0")]
+[assembly: AssemblyTitle("Grab")]
+[assembly: AssemblyProduct("Grab")]
+[assembly: AssemblyVersion("1.1.2.0")]
 
 static class Program {
     static readonly string Config = Path.Combine(Environment.GetFolderPath(
@@ -27,7 +27,7 @@ static class Program {
         using (var mutex = new System.Threading.Mutex(false, @"Local\JieTuScreenshot", out first)) {
             if (!first && (remove || settings)) { (remove ? request : preferences).Set(); return; }
             if (remove) { ConfirmRemoval(null); return; }
-            if (!first) { MessageBox.Show("即截已运行，请查看任务栏通知区域。", "即截"); return; }
+            if (!first) { MessageBox.Show("Grab 已运行，请查看任务栏通知区域。", "Grab"); return; }
             try {
                 string[] parts = File.ReadAllText(Config).Trim().Split(new char[] { ',' });
                 uint m, k;
@@ -37,7 +37,7 @@ static class Program {
             using (var hot = new HotKeyWindow())
             using (var menu = new ContextMenuStrip())
             using (var icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath))
-            using (var tray = new NotifyIcon { Icon = icon, Text = "即截", ContextMenuStrip = menu }) {
+            using (var tray = new NotifyIcon { Icon = icon, Text = "Grab", ContextMenuStrip = menu }) {
                 hot.Triggered += delegate { Capture(); };
                 tray.DoubleClick += delegate { Capture(); };
                 menu.Items.Add("区域截图", null, delegate {
@@ -46,11 +46,11 @@ static class Program {
                     delay.Start();
                 });
                 menu.Items.Add("设置…", null, delegate { if (!busy) Settings(hot); });
-                menu.Items.Add("退出即截", null, delegate { Application.ExitThread(); });
+                menu.Items.Add("退出 Grab", null, delegate { Application.ExitThread(); });
                 tray.Visible = true;
                 if (!hot.Register(mods, key))
-                    tray.ShowBalloonTip(5000, "快捷键已占用", "右键即截图标可更改快捷键。", ToolTipIcon.Warning);
-                else tray.ShowBalloonTip(3000, "即截已启动", "双击托盘图标截图，右键可设置快捷键。", ToolTipIcon.Info);
+                    tray.ShowBalloonTip(5000, "快捷键已占用", "右键 Grab 图标可更改快捷键。", ToolTipIcon.Warning);
+                else tray.ShowBalloonTip(3000, "Grab 已启动", "双击托盘图标截图，右键可设置快捷键。", ToolTipIcon.Info);
                 timer.Tick += delegate {
                     if (busy) return;
                     if (request.WaitOne(0)) {
@@ -67,8 +67,8 @@ static class Program {
     }
 
     static bool ConfirmRemoval(IWin32Window owner) {
-        if (MessageBox.Show(owner, "将退出即截，删除程序、快捷方式和快捷键设置。\n已保存的截图会保留。",
-            "卸载即截？", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return false;
+        if (MessageBox.Show(owner, "将退出 Grab，删除程序、快捷方式和快捷键设置。\n已保存的截图会保留。",
+            "卸载 Grab？", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return false;
         try {
             // Windows locks the running EXE. The system host waits for exit without writing a helper file.
             string script;
@@ -103,7 +103,7 @@ static class Program {
     static void Settings(HotKeyWindow hot) {
         busy = true;
         try {
-            using (var f = new Form { Text = "即截设置", ClientSize = new Size(412,202),
+            using (var f = new Form { Text = "Grab 设置", ClientSize = new Size(412,202),
                 FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterScreen,
                 MaximizeBox = false, MinimizeBox = false, KeyPreview = true }) {
                 var title = new Label { Left = 18, Top = 16, AutoSize = true, Text = "截图快捷键" };
@@ -114,7 +114,7 @@ static class Program {
                         | ((mods & 2) != 0 ? Keys.Control : Keys.None) | ((mods & 4) != 0 ? Keys.Shift : Keys.None)) };
                 var save = new Button { Text = "保存", Left = 315, Top = 100, Height = 28, Enabled = false };
                 var line = new Label { Left = 20, Top = 140, Width = 370, Height = 1, BackColor = SystemColors.ControlDark };
-                var uninstall = new Button { Text = "卸载即截", Left = 290, Top = 155, Width = 100, Height = 30, ForeColor = Color.Firebrick };
+                var uninstall = new Button { Text = "卸载 Grab", Left = 290, Top = 155, Width = 100, Height = 30, ForeColor = Color.Firebrick };
                 uninstall.Click += delegate {
                     if (ConfirmRemoval(f)) { f.Close(); Application.ExitThread(); }
                 };
